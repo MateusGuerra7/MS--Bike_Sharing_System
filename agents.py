@@ -3,35 +3,6 @@ from dataclasses import dataclass
 from constants import WALKING_SPEED, CYCLING_SPEED, VAN_SPEED, BATTERY_CONSUMPTION_RATE, CELLS_PER_BLOCK, RIDING_STATES, STATE_COLORS
 from state import PersonState, StationState
 
-<<<<<<< HEAD
-=======
-class StationState(Enum):
-    FULL = auto()   
-    AVAILABLE = auto()             
-
-class PersonState(Enum):
-    WAITING_TO_START = auto()
-    WALKING_TO_ORIGIN = auto()   
-    WAITING_AT_STATION = auto()             
-    RIDING = auto()        
-    REROUTING_BIKING = auto()
-    WALKING_TO_DEST = auto()      
-    BALKED = auto()     
-
-GREY, GREEN, RED = "#888888", "#2ca02c", "#d62728" #provosorio
-
-#provosorio
-STATE_COLORS = {
-    PersonState.WAITING_TO_START: GREY,
-    PersonState.WALKING_TO_ORIGIN: GREY,
-    PersonState.WAITING_AT_STATION: GREY,
-    PersonState.RIDING: GREEN,
-    PersonState.REROUTING_BIKING: GREEN,
-    PersonState.WALKING_TO_DEST: GREEN,
-    PersonState.BALKED: RED,
-}
-         
->>>>>>> main
 class BikeStation(mesa.Agent):
     def __init__(self, model, zone_type, capacity, occupied_docks):
         super().__init__(model)
@@ -104,13 +75,7 @@ class Person(mesa.Agent):
         self.o_station = o_station
         self.d_station = d_station
         self.patience_threshold = patience_threshold
-<<<<<<< HEAD
         self.walking_distance = 0
-=======
-        self.walking_distance = 0.0
-        self.excess_access_walk = 0.0
-        self.involuntary_detour_bike = 0.0
->>>>>>> main
         self.waiting_time = 0
         self.state = PersonState.IDLE_UNSPAWNED 
         self.progress = 0
