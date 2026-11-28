@@ -12,21 +12,40 @@ class BikeSharingModel(mesa.Model):
 
     def __init__(self, seed: Optional[int] = 42):
         super().__init__(rng=seed)
-        self.width = GRID_WIDTH
-        self.height = GRID_HEIGHT
-        self.running = True #?
-
         # Initializing Grid
-        self.grid = CityRoadGrid(width=self.width, height=self.height)
-
+        self.grid = CityRoadGrid(width=GRID_WIDTH, height=GRID_HEIGHT)
+        self.running = True
+       
         # Clock (07:00 to 19:00, 720 mins)
-        self.current_tick = 0
-        self.shift_ticks = 720
+        self.shift_ticks = 720 #?
 
         # Station, bike, and van entities will be plugged in here
         self.stations = []
         self.bikes = []
         self.vans = []
+
+        # evaluation metrics
+        self.balked = 0
+        self.total_waiting_time = 0
+        # Excess Access Walk Blocks(t)
+        # Involuntary Detour Cycling Blocks(t)
+
+    @property
+    def current_tick(self):
+        return self.steps
+
+    #utlity functions
+    def path_distance(self, a, b):
+        return len(self.grid.get_shortest_road_path(a, b)) - 1
+
+    def nearest_station(self, pos, cond=lambda s: True):
+        cands = [s for s in self.agents_by_type[BikeStation] if cond(s)]
+        return min(cands, key=lambda s: self.path_distance(pos, s.pos), default=None)
+
+    #se calhar fazer path para o nearest station para person e van, para depois fazer a função de next cell, que vai ser usada no step do person
+    def next_cell(self, pos, target):
+        path = self.grid.get_shortest_road_path(pos, target)
+        return path[1] if len(path) > 1 else path[0]
 
     #refactoring
     def spawn_users(self):
@@ -59,12 +78,21 @@ class BikeSharingModel(mesa.Model):
     
                 self.walk_minutes += self.walk_time(origin, o_st.xy)
                 Person(self, origin, dest, o_st, d_st, o_zone)
+
+    #def _create_stations(self):
+        #criar bicicletas dentro
+        
+
+    """ def _create_vans(self):
+        for _ in range(N_VANS):
+            van = RebalancingVans(self, VAN_CAPACITY, 0) 
+            self.grid.place_agent(van, DEPOT_POS) """
     
     def step(self):
         """1-minute simulation step"""
         self.spawn_users()
-        self.agents_by_type[Person].shuffle_do("step")
-        #self.agents_by_type[RebalancingVans].do("step")
+        self.agents.select(agent_type=Person).shuffle_do("step")
+        #self.agents.select(agent_type=RebalancingVans).shuffle_do("step")
         if self.steps >= self.shift_ticks:
             self.running = False
     
