@@ -1,7 +1,14 @@
 import mesa  # Mesa 3.x
 from dataclasses import dataclass
 from enum import Enum, auto
-from constants import WALKING_SPEED, CYCLING_SPEED, VAN_SPEED, BATTERY_CONSUMPTION_RATE
+from colors import GREEN, GREY, RED
+from constants import (
+    BATTERY_CONSUMPTION_RATE,
+    CYCLING_SPEED,
+    VAN_CAPACITY,
+    VAN_SPEED,
+    WALKING_SPEED,
+)
 
 class StationState(Enum):
     FULL = auto()   
@@ -16,8 +23,6 @@ class PersonState(Enum):
     WALKING_TO_DEST = auto()      
     BALKED = auto()     
 
-GREY, GREEN, RED = "#888888", "#2ca02c", "#d62728" #provosorio
-
 #provosorio
 STATE_COLORS = {
     PersonState.WAITING_TO_START: GREY,
@@ -30,11 +35,14 @@ STATE_COLORS = {
 }
          
 class BikeStation(mesa.Agent):
-    def __init__(self, model, zone_type, capacity, occupied_docks):
+    def __init__(self, model, zone_type, capacity, occupied_docks, station_id=None, name="", is_depot=False):
         super().__init__(model)
+        self.station_id = station_id
+        self.name = name
+        self.is_depot = is_depot
         self.capacity = capacity
         self.zone_type = zone_type
-        self.occupied_docks = occupied_docks #passar para list e currentoad ser len(list)
+        self.occupied_docks = occupied_docks
 
     @property
     def free_docks(self):
@@ -46,7 +54,7 @@ class BikeStation(mesa.Agent):
 
     @property
     def fill_ratio(self):
-        return self.occupied_docks / self.capacity
+        return self.occupied_docks / self.capacity if self.capacity > 0 else 0.0
 
     def take_bike(self):
         if self.occupied_docks > 0:
@@ -60,36 +68,46 @@ class BikeStation(mesa.Agent):
             return True
         return False
 
+
 class Bike(mesa.Agent):
     def __init__(self, model, battery):
         super().__init__(model)
         self.battery = battery
 
-    def use(self, distance):
-        self.battery = max(0.0, self.battery - distance * BATTERY_CONSUMPTION_RATE)
+    def use(self, distance_cells):
+        self.battery = max(0.0, self.battery - distance_cells * BATTERY_CONSUMPTION_RATE)
 
 
 class RebalancingVans(mesa.Agent):
-    def __init__(self, model, max_capacity, current_load):
+    def __init__(self, model, max_capacity=VAN_CAPACITY, current_load=0):
         super().__init__(model)
         self.max_capacity = max_capacity
-        self.current_load = current_load  #passar para list e currentoad ser len(list)?
+        self.current_load = current_load
+        self.speed = VAN_SPEED  # cells per minute (12 cells/min = 4 blocks/min ~ 33.6 km/h)
 
     @property
     def free_space(self):
-        return self.max_capacity - len(self.current_load)
+        return self.max_capacity - self.current_load
 
-    def pick_up(self, station, n):
-        n = min(n, self.free_space, station.caoacity)
-        station.capacity -= n
-        self.current_load += n
-        return n
+    def pick_up(self, station, n): # Verificar diff para a func do André no PR
+        moved = 0
+        for _ in range(min(n, self.free_space)):
+            if station.take_bike():
+                self.current_load += 1
+                moved += 1
+            else:
+                break
+        return moved
 
-    def drop_off(self, station, n):
-        n = min(n, self.current_load, station.free_docks)
-        station.bikes += n
-        self.current_load -= n
-        return n
+    def drop_off(self, station, n): # Verificar diff para a func do André no PR
+        moved = 0
+        for _ in range(min(n, self.current_load)):
+            if station.return_bike():
+                self.current_load -= 1
+                moved += 1
+            else:
+                break
+        return moved
 
         #policy rebalancing
         #step

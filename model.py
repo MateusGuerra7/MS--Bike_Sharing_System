@@ -1,11 +1,10 @@
-from space import (
-    CityRoadGrid,
-    GRID_WIDTH,
-    GRID_HEIGHT,
-)
 from typing import Optional
-from agents import BikeStation, Bike, RebalancingVans, Person
 import mesa
+from agents import Bike, BikeStation, Person, RebalancingVans
+from colors import RED
+from constants import GRID_HEIGHT, GRID_WIDTH, SHIFT_TICKS, VAN_CAPACITY
+from space import CityRoadGrid
+
 
 class BikeSharingModel(mesa.Model):
     """Central simulation coordinator"""
@@ -16,15 +15,30 @@ class BikeSharingModel(mesa.Model):
         self.height = GRID_HEIGHT
         self.running = True #?
 
-        # Initializing Grid
+        # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
         self.grid = CityRoadGrid(width=self.width, height=self.height)
+        self.depot_pos = self.grid.depot_pos
 
         # Clock (07:00 to 19:00, 720 mins)
         self.current_tick = 0
-        self.shift_ticks = 720
+        self.shift_ticks = SHIFT_TICKS
 
-        # Station, bike, and van entities will be plugged in here
-        self.stations = []
+        # Load data-driven stations (N, locations, dock capacities, initial bikes)
+        self.stations = self.grid.stations_metadata
+        self.station_agents = []
+        for st in self.stations:
+            agent = BikeStation(
+                model=self,
+                zone_type=st["zone"],
+                capacity=st["capacity"],
+                occupied_docks=st["initial_bikes"],
+                station_id=st["id"],
+                name=st["name"],
+                is_depot=st.get("is_depot", False),
+            )
+            self.grid.place_agent(agent, (st["x"], st["y"]))
+            self.station_agents.append(agent)
+
         self.bikes = []
         self.vans = []
 
@@ -62,9 +76,12 @@ class BikeSharingModel(mesa.Model):
     
     def step(self):
         """1-minute simulation step"""
-        self.spawn_users()
-        self.agents_by_type[Person].shuffle_do("step")
-        #self.agents_by_type[RebalancingVans].do("step")
-        if self.steps >= self.shift_ticks:
-            self.running = False
+        if self.current_tick < self.shift_ticks:
+            self.current_tick += 1
+            # self.spawn_users()  # Refactoring in Step 4
+            if Person in self.agents_by_type and len(self.agents_by_type[Person]) > 0:
+                self.agents_by_type[Person].shuffle_do("step")
+            # self.agents_by_type[RebalancingVans].do("step")
+            if self.current_tick >= self.shift_ticks:
+                self.running = False
     
