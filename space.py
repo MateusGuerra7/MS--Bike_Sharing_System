@@ -1,30 +1,35 @@
 """
-space.py - Grid, Zoning and Road Network
+space.py - Grid, Zoning and Road Network (181x181 Porto: 60x60 city blocks @ 140m/block)
 """
 
 from collections import deque
+import json
 import random
 from typing import Dict, List, Optional, Set, Tuple
 import numpy as np
 from mesa.space import MultiGrid
-from constants import GRID_WIDTH, GRID_HEIGHT, ROAD_INTERVAL, BLOCK_SIZE
+from constants import (
+    BLOCK_SIZE,
+    GIS_CACHE_PATH,
+    GRID_HEIGHT,
+    GRID_WIDTH,
+    ROAD_INTERVAL,
+    ZONE_NAMES,
+    ZONE_RESIDENTIAL,
+    ZONE_WATER,
+)
+from colors import COLOR_ROAD, ZONE_COLORS
 
-#passar o resto para constants
-# Zones
-ZONE_CENTRAL = "CENTRAL"
-ZONE_UNIVERSITY = "UNIVERSITY"
-ZONE_RESIDENTIAL = "RESIDENTIAL"
+# Direct GIS Cache loading (pre-generated via scripts/build_porto_gis.py)
+CACHE_PATH = GIS_CACHE_PATH
+with open(CACHE_PATH, "r", encoding="utf-8") as _f:
+    _GIS_CACHE = json.load(_f)
 
-ZONE_NAMES = [ZONE_CENTRAL, ZONE_UNIVERSITY, ZONE_RESIDENTIAL]
+_CACHED_ZONE_MATRIX: List[List[str]] = _GIS_CACHE["zone_matrix"]
+_CACHED_STATIONS: List[dict] = _GIS_CACHE["stations"]
+_depot = _GIS_CACHE["metadata"]["depot_pos"]
+_CACHED_DEPOT_POS: Tuple[int, int] = (_depot[0], _depot[1])
 
-ZONE_COLORS = {
-    ZONE_CENTRAL: "#f4c76b",
-    ZONE_UNIVERSITY: "#729fcf",
-    ZONE_RESIDENTIAL: "#a8d5a2",
-}
-
-COLOR_ROAD = "#e0e0e0"
-COLOR_INTERSECTION = "#9e9e9e"
 
 def is_road(x: int, y: int) -> bool:
     """Returns True if the coordinate lies on a road corridor."""
@@ -42,66 +47,63 @@ def is_block(x: int, y: int) -> bool:
 
 
 def get_zone_at(x: int, y: int) -> str:
-    """Returns the urban zone for any coordinate on the grid."""
-    # University (FCUP and FAUP)
-    if x <= 8 and 12 <= y <= 20:
-        return ZONE_UNIVERSITY
+    """Returns the urban zone directly from the GIS cache."""
+    return _CACHED_ZONE_MATRIX[y][x]
 
-    # University (Polo Universitário)
-    if (x >= 28 and y >= 20) or (x >= 24 and y >= 24):
-        return ZONE_UNIVERSITY
 
-    # Central (Baixa, Aliados, São Bento, Cordoaria, Trindade)
-    if (y <= 8 and 4 <= x <= 32) or (y <= 12 and 8 <= x <= 28) or (y <= 16 and 12 <= x <= 20):
-        return ZONE_CENTRAL
-
-    # Residential (Paranhos, Ramalde, Bonfim, Prelada, Foz)
-    return ZONE_RESIDENTIAL
 class CityRoadGrid(MultiGrid):
-    """Porto Spatial Road Network with Cardinal Zoning."""
+    """Porto Spatial Road Network with 5 Real-World Calibrated Urban Zones."""
 
     def __init__(self, width: int = GRID_WIDTH, height: int = GRID_HEIGHT, torus: bool = False):
         super().__init__(width, height, torus)
         self.width = width
         self.height = height
 
+        self.stations_metadata = _CACHED_STATIONS
+        self.depot_pos = _CACHED_DEPOT_POS
+
         self.road_cells: Set[Tuple[int, int]] = set()
         self.intersection_cells: List[Tuple[int, int]] = []
         self.block_cells: Set[Tuple[int, int]] = set()
 
-        self.zone_cells: Dict[str, List[Tuple[int, int]]] = {
-            ZONE_CENTRAL: [],
-            ZONE_UNIVERSITY: [],
-            ZONE_RESIDENTIAL: [],
-        }
+        self.zone_cells: Dict[str, List[Tuple[int, int]]] = {z: [] for z in ZONE_NAMES}
 
         self.zone_map = np.zeros((height, width), dtype=object)
         self.rgb_matrix = np.zeros((height, width, 3), dtype=np.float32)
+        self.rgba_matrix = np.zeros((height, width, 4), dtype=np.float32)
 
         for y in range(height):
             for x in range(width):
                 zone = get_zone_at(x, y)
                 self.zone_map[y, x] = zone
-                self.zone_cells[zone].append((x, y))
+                if zone in self.zone_cells:
+                    self.zone_cells[zone].append((x, y))
 
-                if is_road(x, y):
+                if zone == ZONE_WATER:
+                    self.block_cells.add((x, y))
+                    hex_col = ZONE_COLORS[ZONE_WATER]
+                    alpha = 0.0  # 100% transparent on real map basemap
+                elif is_road(x, y):
                     self.road_cells.add((x, y))
                     if is_intersection(x, y):
                         self.intersection_cells.append((x, y))
                     hex_col = COLOR_ROAD
+                    alpha = 0.20
                 else:
                     self.block_cells.add((x, y))
-                    hex_col = ZONE_COLORS[zone]
+                    hex_col = ZONE_COLORS.get(zone, ZONE_COLORS[ZONE_RESIDENTIAL])
+                    alpha = 0.35
 
-                self.rgb_matrix[y, x] = [
-                    int(hex_col[1:3], 16) / 255.0,
-                    int(hex_col[3:5], 16) / 255.0,
-                    int(hex_col[5:7], 16) / 255.0,
-                ]
+                r = int(hex_col[1:3], 16) / 255.0
+                g = int(hex_col[3:5], 16) / 255.0
+                b = int(hex_col[5:7], 16) / 255.0
+
+                self.rgb_matrix[y, x] = [r, g, b]
+                self.rgba_matrix[y, x] = [r, g, b, alpha]
 
         self.intersection_cells.sort(key=lambda pos: (pos[1], pos[0]))
 
-        # Road network adjacency graph (links cells in the same road)
+        # Road network adjacency graph (links adjacent cells along road corridors)
         self.road_adjacency: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
         for rx, ry in self.road_cells:
             neighbors = []
@@ -111,36 +113,31 @@ class CityRoadGrid(MultiGrid):
                     neighbors.append((nx, ny))
             self.road_adjacency[(rx, ry)] = neighbors
 
-
-    # NOTE: until here, the methods and functions were solely to define the grid
-    # NOTE: from here, the methods and functions are to be used when modelling the behaviour of agents 
-
+    # NOTE: Agent navigation and querying API
     def get_road_neighbors(self, pos: Tuple[int, int]) -> List[Tuple[int, int]]:
-        """For an agent, answers: what are the next possible cells (up, down, left, right)?"""
+        """Returns valid adjacent road cells (4-connectivity, no diagonals)."""
         return self.road_adjacency.get(pos, [])
 
     def snap_to_road(self, pos: Tuple[int, int]) -> Tuple[int, int]:
-        """Snaps any coordinate (e.g. commuter spawn inside a block) to the nearest road cell."""
+        """Snaps any coordinate (e.g. commuter spawn inside a block) to the nearest land road cell."""
         x, y = pos
         if (x, y) in self.road_cells:
             return (x, y)
 
         rem_x, rem_y = x % ROAD_INTERVAL, y % ROAD_INTERVAL
-        dist_left, dist_right = rem_x, ROAD_INTERVAL - rem_x
-        dist_down, dist_up = rem_y, ROAD_INTERVAL - rem_y
-
-        min_d = min(dist_left, dist_right, dist_down, dist_up)
-
-        if min_d == dist_left and x - dist_left >= 0:
-            return (x - dist_left, y)
-        if min_d == dist_right and x + dist_right < self.width:
-            return (x + dist_right, y)
-        if min_d == dist_down and y - dist_down >= 0:
-            return (x, y - dist_down)
-        return (x, min(self.height - 1, y + dist_up))
+        candidates = [
+            (x - rem_x, y),
+            (x + (ROAD_INTERVAL - rem_x), y),
+            (x, y - rem_y),
+            (x, y + (ROAD_INTERVAL - rem_y)),
+        ]
+        valid = [c for c in candidates if c in self.road_cells]
+        if valid:
+            return min(valid, key=lambda c: abs(c[0] - x) + abs(c[1] - y))
+        return min(self.road_cells, key=lambda c: abs(c[0] - x) + abs(c[1] - y))
 
     def get_shortest_road_path(self, start: Tuple[int, int], target: Tuple[int, int]) -> List[Tuple[int, int]]:
-        """For an agent, answers: what's the shortest path from origin to destination?"""
+        """BFS shortest path along road corridors (zero diagonal traversal)."""
         start_road = self.snap_to_road(start)
         target_road = self.snap_to_road(target)
 
