@@ -12,6 +12,6 @@ class PersonState(Enum):
     REROUTING_RIDING = auto()
     SATISFIED = auto()      
     BALKED = auto()   
-    BALKED_FULL_DOCK = auto()  
+    WAITING_DOCK = auto()  
 
 

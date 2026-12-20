@@ -64,10 +64,10 @@ class BikeSharingModel(mesa.Model):
                 dest, _ = self.pick_cell(d_key)
                 self.requests[o_zone] += 1
     
-                o_st = self.nearest_station(
+                o_st = self.nearest_station( #verificar se tem bikes, se não tiver, procurar a mais próxima com bikes e que esteja dentro do max walking distance
                     origin, lambda s: s.bikes > 0
                     and manhattan(origin, s.xy) <= self.max_walk)
-                d_st = self.nearest_station(dest)
+                d_st = self.nearest_station(dest) #verificar se tem free docks, se não tiver, procurar a mais próxima com free docks e que esteja dentro do max walking distance
                 if o_st is None:               # longe de estações ou sem bicicletas
                     self.unmet += 1
                     self.unmet_by_zone[o_zone] += 1

@@ -69,14 +69,15 @@ class RebalancingVans(mesa.Agent):
         #step
 
 class Person(mesa.Agent):
-    def __init__(self, model, dest, o_station, d_station, patience_threshold):
+    def __init__(self, model, dest, o_station, d_station, max_waiting_time, max_walking_distance):
         super().__init__(model)
         self.dest = model.grid.snap_to_road(dest)
         self.o_station = o_station
         self.d_station = d_station
-        self.patience_threshold = patience_threshold
         self.walking_distance = 0
+        self.max_walking_distance = max_walking_distance #para cada lado, mas devia ser total
         self.waiting_time = 0
+        self.max_waiting_time = max_waiting_time
         self.state = PersonState.IDLE_UNSPAWNED 
         self.progress = 0
 
@@ -92,7 +93,7 @@ class Person(mesa.Agent):
             PersonState.REROUTING_RIDING: self.d_station.pos, 
             PersonState.WAITING_AT_STATION: self.o_station.pos,
             PersonState.BALKED: self.dest,
-            PersonState.BALKED_FULL_DOCK: self.dest,
+            PersonState.WAITING_DOCK: self.dest,
             PersonState.SATISFIED: self.dest,
         }.get(self.state)
 
@@ -125,37 +126,35 @@ class Person(mesa.Agent):
                     self.state = PersonState.RIDING
                 else:
                     self.waiting_time += 1
-                    if self.waiting_time >= self.patience_threshold:
+                    if self.waiting_time >= self.max_waiting_time:
                         self.state = PersonState.BALKED
             case PersonState.RIDING: #falta func recompensa
                 if self.move():
                     if self.d_station.return_bike():
                         self.state = PersonState.SATISFIED
                     else:
-                        self.d_station = self.model.nearest_station(self.dest, lambda s: s.free_docks > 0) #imporvisado por agr
-                        if self.d_station is None:
-                            self.state = PersonState.BALED_FULL_DOCK
-                        else:
+                        alt_dock = self.model.nearest_station(self.dest, lambda s: s.free_docks > 0 and self.model.path_distance(s.pos, self.dest) <= self.max_walking_distance) #imporvisado por agr
+                        if alt_dock is not None:
+                            self.d_station = alt_dock
                             self.state = PersonState.REROUTING_RIDING
+                        else:
+                            self.state = PersonState.WAITING_DOCK
             case PersonState.REROUTING_RIDING:
                 if self.move():
                     if self.d_station.return_bike():
-                        if self.waiting_time >= self.patience_threshold: #confirmar se fazemos assim ou duas thresholds
-                            self.state = PersonState.BALKED_FULL_DOCK
-                        else:
                             self.state = PersonState.SATISFIED
                     else:
-                        self.waiting_time += 1
-            case PersonState.SATISFIED:             
-                if self.move():
-                    self.model.total_waiting_time += self.waiting_time
-                    self.remove()      
-            case PersonState.BALKED_FULL_DOCK:
+                        self.state = PersonState.WAITING_DOCK
+            case PersonState.WAITING_DOCK:
                 self.waiting_time += 1
                 if self.d_station.return_bike():
-                    self.state = PersonState.BALKED
-            case PersonState.BALKED:
+                    if self.waiting_time >= self.max_waiting_time: #confirmar se fazemos assim ou duas thresholds
+                        self.state = PersonState.BALKED
+                    else:
+                        self.state = PersonState.SATISFIED
+            case PersonState.SATISFIED | PersonState.BALKED:             
                 if self.move():
                     self.model.total_waiting_time += self.waiting_time
-                    self.model.balked +=1
-                    self.remove()  
+                    if self.state == PersonState.BALKED:
+                        self.model.balked += 1
+                    self.remove()      

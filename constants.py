@@ -23,5 +23,5 @@ STATE_COLORS = {
     PersonState.REROUTING_RIDING: BLACK,
     PersonState.SATISFIED: GREEN, 
     PersonState.BALKED : RED,
-    PersonState.BALKED_FULL_DOCK: RED,
+    PersonState.WAITING_DOCK: RED,
 }
