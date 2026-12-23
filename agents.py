@@ -10,6 +10,8 @@ from constants import (
     WALKING_SPEED,
 )
 from state import PersonState, StationState
+
+
 class BikeStation(mesa.Agent):
     def __init__(self, model, zone_type, capacity, occupied_docks, station_id=None, name="", is_depot=False):
         super().__init__(model)
@@ -154,7 +156,7 @@ class Person(mesa.Agent):
             case PersonState.REROUTING_RIDING:
                 if self.move():
                     if self.d_station.return_bike():
-                            self.state = PersonState.SATISFIED
+                        self.state = PersonState.SATISFIED
                     else:
                         self.state = PersonState.WAITING_DOCK
             case PersonState.WAITING_DOCK:

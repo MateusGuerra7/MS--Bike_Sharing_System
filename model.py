@@ -107,7 +107,7 @@ class BikeSharingModel(mesa.Model):
     
     def step(self):
         """1-minute simulation step"""
-        if self.steps < self.shift_ticks:
+        if self.steps <= self.shift_ticks:
             # self.spawn_users()  # Refactoring
             self.agents.select(agent_type=Person).shuffle_do("step")
             # self.agents.select(agent_type=RebalancingVans).shuffle_do("step")
