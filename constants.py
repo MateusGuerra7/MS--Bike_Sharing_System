@@ -1,4 +1,5 @@
 from pathlib import Path
+from state import PersonState
 
 # --- Repository Paths ---------------------------------------------------------
 ROOT_DIR = Path(__file__).resolve().parent
@@ -14,6 +15,7 @@ GIRA_XLSX_PATH = ROOT_DIR / "estacoes-gira-1-trimestre-2023.xlsx"
 GRID_WIDTH = 181
 GRID_HEIGHT = 181
 ROAD_INTERVAL = 3       # Road corridors along x % 3 == 0 or y % 3 == 0
+CELLS_PER_BLOCK = ROAD_INTERVAL
 BLOCK_SIZE = 2          # 2x2 cell interior blocks (60 x 60 = 3,600 city blocks)
 SIDE_METERS = 8400.0    # 8.4 km x 8.4 km 1:1 Web Mercator metric square
 CELL_METERS = SIDE_METERS / (GRID_WIDTH - 1)   # ~46.67 m per grid cell
@@ -41,9 +43,11 @@ ZONE_NAMES = [
 
 # --- Agent Kinematics (cells per 1-minute tick) -------------------------------
 # 1 cell = 46.67 m; 1 block = 3 cells = 140 m
+#fazer distribuiçoes?
 WALKING_SPEED = 2       # 2 cells/min  (2/3 block/min = 93.3 m/min ~ 5.6 km/h)
 CYCLING_SPEED = 6       # 6 cells/min  (2 blocks/min   = 280.0 m/min ~ 16.8 km/h)
 VAN_SPEED = 12          # 12 cells/min (4 blocks/min   = 560.0 m/min ~ 33.6 km/h)
+RIDING_STATES = (PersonState.RIDING, PersonState.REROUTING_RIDING)
 
 # --- Mobility, Battery & Operational Parameters -------------------------------
 MAX_WALK_BLOCKS = 4     # 4 blocks = 12 cells = 560 m (~6 min max access walk)

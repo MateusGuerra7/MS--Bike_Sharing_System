@@ -13,15 +13,14 @@ class BikeSharingModel(mesa.Model):
         super().__init__(rng=seed)
         self.width = GRID_WIDTH
         self.height = GRID_HEIGHT
-        self.running = True #?
+        self.running = True
 
         # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
         self.grid = CityRoadGrid(width=self.width, height=self.height)
         self.depot_pos = self.grid.depot_pos
 
         # Clock (07:00 to 19:00, 720 mins)
-        self.current_tick = 0
-        self.shift_ticks = SHIFT_TICKS
+        self.shift_ticks = SHIFT_TICKS  #?
 
         # Load data-driven stations (N, locations, dock capacities, initial bikes)
         self.stations = self.grid.stations_metadata
@@ -42,6 +41,29 @@ class BikeSharingModel(mesa.Model):
         self.bikes = []
         self.vans = []
 
+        # evaluation metrics
+        self.balked = 0
+        self.total_waiting_time = 0
+        # Excess Access Walk Blocks(t)
+        # Involuntary Detour Cycling Blocks(t)
+
+    @property
+    def current_tick(self):
+        return self.steps
+
+    #utlity functions
+    def path_distance(self, a, b):
+        return len(self.grid.get_shortest_road_path(a, b)) - 1
+
+    def nearest_station(self, pos, cond=lambda s: True):
+        cands = [s for s in self.agents_by_type[BikeStation] if cond(s)]
+        return min(cands, key=lambda s: self.path_distance(pos, s.pos), default=None)
+
+    #se calhar fazer path para o nearest station para person e van, para depois fazer a função de next cell, que vai ser usada no step do person
+    def next_cell(self, pos, target):
+        path = self.grid.get_shortest_road_path(pos, target)
+        return path[1] if len(path) > 1 else path[0]
+
     #refactoring
     def spawn_users(self):
             hour = (self.steps // 60) % 24
@@ -59,10 +81,10 @@ class BikeSharingModel(mesa.Model):
                 dest, _ = self.pick_cell(d_key)
                 self.requests[o_zone] += 1
     
-                o_st = self.nearest_station(
+                o_st = self.nearest_station( #verificar se tem bikes, se não tiver, procurar a mais próxima com bikes e que esteja dentro do max walking distance
                     origin, lambda s: s.bikes > 0
                     and manhattan(origin, s.xy) <= self.max_walk)
-                d_st = self.nearest_station(dest)
+                d_st = self.nearest_station(dest) #verificar se tem free docks, se não tiver, procurar a mais próxima com free docks e que esteja dentro do max walking distance
                 if o_st is None:               # longe de estações ou sem bicicletas
                     self.unmet += 1
                     self.unmet_by_zone[o_zone] += 1
@@ -73,15 +95,22 @@ class BikeSharingModel(mesa.Model):
     
                 self.walk_minutes += self.walk_time(origin, o_st.xy)
                 Person(self, origin, dest, o_st, d_st, o_zone)
+
+    #def _create_stations(self):
+        #criar bicicletas dentro
+        
+
+    """ def _create_vans(self):
+        for _ in range(N_VANS):
+            van = RebalancingVans(self, VAN_CAPACITY, 0) 
+            self.grid.place_agent(van, DEPOT_POS) """
     
     def step(self):
         """1-minute simulation step"""
-        if self.current_tick < self.shift_ticks:
-            self.current_tick += 1
-            # self.spawn_users()  # Refactoring in Step 4
-            if Person in self.agents_by_type and len(self.agents_by_type[Person]) > 0:
-                self.agents_by_type[Person].shuffle_do("step")
-            # self.agents_by_type[RebalancingVans].do("step")
-            if self.current_tick >= self.shift_ticks:
-                self.running = False
+        if self.steps < self.shift_ticks:
+            # self.spawn_users()  # Refactoring
+            self.agents.select(agent_type=Person).shuffle_do("step")
+            # self.agents.select(agent_type=RebalancingVans).shuffle_do("step")
+        if self.steps >= self.shift_ticks:
+            self.running = False
     

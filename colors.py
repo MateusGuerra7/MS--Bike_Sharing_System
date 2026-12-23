@@ -10,6 +10,7 @@ from constants import (
     ZONE_UNIVERSITY,
     ZONE_WATER,
 )
+from state import PersonState
 
 # --- Urban Zone Colors --------------------------------------------------------
 ZONE_COLORS = {
@@ -39,6 +40,18 @@ COLOR_TOOLTIP_TEXT = "#334155"
 COLOR_TOOLTIP_DEPOT_TEXT = "#991b1b"
 
 # --- Agent State Colors -------------------------------------------------------
+BLACK = "#000000"
 GREY = "#888888"
 GREEN = "#2ca02c"
 RED = "#d62728"
+
+STATE_COLORS = {
+    PersonState.IDLE_UNSPAWNED: BLACK,
+    PersonState.WALKING_TO_ORIGIN: BLACK,
+    PersonState.WAITING_AT_STATION: BLACK,
+    PersonState.RIDING: GREEN,
+    PersonState.REROUTING_RIDING: BLACK,
+    PersonState.SATISFIED: GREEN,
+    PersonState.BALKED: RED,
+    PersonState.WAITING_DOCK: RED,
+}
