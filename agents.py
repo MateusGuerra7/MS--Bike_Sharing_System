@@ -1,14 +1,26 @@
 import mesa  # Mesa 3.x
 from dataclasses import dataclass
-from constants import WALKING_SPEED, CYCLING_SPEED, VAN_SPEED, BATTERY_CONSUMPTION_RATE, CELLS_PER_BLOCK, RIDING_STATES, STATE_COLORS
+from colors import STATE_COLORS
+from constants import (
+    BATTERY_CONSUMPTION_RATE,
+    CYCLING_SPEED,
+    RIDING_STATES,
+    VAN_CAPACITY,
+    VAN_SPEED,
+    WALKING_SPEED,
+)
 from state import PersonState, StationState
 
+
 class BikeStation(mesa.Agent):
-    def __init__(self, model, zone_type, capacity, occupied_docks):
+    def __init__(self, model, zone_type, capacity, occupied_docks, station_id=None, name="", is_depot=False):
         super().__init__(model)
+        self.station_id = station_id
+        self.name = name
+        self.is_depot = is_depot
         self.capacity = capacity
         self.zone_type = zone_type
-        self.occupied_docks = occupied_docks #passar para list e currentoad ser len(list)
+        self.occupied_docks = occupied_docks
 
     @property
     def free_docks(self):
@@ -20,7 +32,7 @@ class BikeStation(mesa.Agent):
 
     @property
     def fill_ratio(self):
-        return self.occupied_docks / self.capacity
+        return self.occupied_docks / self.capacity if self.capacity > 0 else 0.0
 
     def take_bike(self):
         if self.occupied_docks > 0:
@@ -34,20 +46,22 @@ class BikeStation(mesa.Agent):
             return True
         return False
 
+
 class Bike(mesa.Agent):
     def __init__(self, model, battery):
         super().__init__(model)
         self.battery = battery
 
-    def use(self, distance):
-        self.battery = max(0.0, self.battery - distance * BATTERY_CONSUMPTION_RATE)
+    def use(self, distance_cells):
+        self.battery = max(0.0, self.battery - distance_cells * BATTERY_CONSUMPTION_RATE)
 
 
 class RebalancingVans(mesa.Agent):
-    def __init__(self, model, max_capacity, current_load):
+    def __init__(self, model, max_capacity=VAN_CAPACITY, current_load=0):
         super().__init__(model)
         self.max_capacity = max_capacity
-        self.current_load = current_load  #passar para list e currentoad ser len(list)?
+        self.current_load = current_load
+        self.speed = VAN_SPEED  # cells per minute (12 cells/min = 4 blocks/min ~ 33.6 km/h)
 
     @property
     def free_space(self):
@@ -102,7 +116,7 @@ class Person(mesa.Agent):
         return CYCLING_SPEED if self.state in RIDING_STATES else WALKING_SPEED
 
     def move(self):
-        self.progress += self.speed * CELLS_PER_BLOCK
+        self.progress += self.speed
         while self.progress >= 1 and self.pos != self.target:
             self.model.grid.move_agent(self, self.model.next_cell(self.pos, self.target))
             self.progress -= 1          
@@ -142,7 +156,7 @@ class Person(mesa.Agent):
             case PersonState.REROUTING_RIDING:
                 if self.move():
                     if self.d_station.return_bike():
-                            self.state = PersonState.SATISFIED
+                        self.state = PersonState.SATISFIED
                     else:
                         self.state = PersonState.WAITING_DOCK
             case PersonState.WAITING_DOCK:
