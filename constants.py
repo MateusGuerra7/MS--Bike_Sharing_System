@@ -65,3 +65,22 @@ VAN_COST_PER_BLOCK = 0.15   # 0.15 EUR / 140 m block (0.05 EUR / cell)
 HANDLING_COST_EUR = 0.12
 INCENTIVE_REWARD_EUR = 0.25
 CHARGE_COST_PER_MIN_EUR = 0.006
+
+MAX_INCENTIVE = 6.0         # em células (~280 m de caminhada compensada)
+BETA = 0.7
+
+# --- Incentive Policy ---------------------------------------------------------
+# Fluxo líquido esperado de bicicletas por zona e período, em [-1, 1]
+# +1 = chegam muitas mais do que saem (enche); -1 = saem muitas mais do que chegam (esvazia)
+NET_FLOW = {
+    #                   manhã 7-10  meio-dia 10-16  tarde 16-19
+    ZONE_RESIDENTIAL:     (-0.8,        0.0,          +0.8),
+    ZONE_CENTRAL:         (+0.6,        0.1,          -0.6),
+    ZONE_UNIVERSITY:      (+0.8,        0.0,          -0.6),
+    ZONE_TRANSPORT_HUB:   (-0.5,        0.0,          +0.5),
+    ZONE_BUSINESS_OFFICE: (+0.9,        0.0,          -0.9),
+}
+W_EXPECTED = 0.7            # peso da zona/hora
+W_CURRENT = 0.3             # peso do estado atual (fill ratio)
+INCENTIVE_DEADZONE = 0.15   # |score| abaixo disto -> sem incentivo
+

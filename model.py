@@ -2,8 +2,10 @@ from typing import Optional
 import mesa
 from agents import Bike, BikeStation, Person, RebalancingVans
 from colors import RED
-from constants import GRID_HEIGHT, GRID_WIDTH, SHIFT_TICKS, VAN_CAPACITY
+from constants import GRID_HEIGHT, GRID_WIDTH, SHIFT_TICKS, VAN_CAPACITY, BETA
 from space import CityRoadGrid
+import numpy as np
+from space import get_manhattan_distance
 
 
 class BikeSharingModel(mesa.Model):
@@ -14,6 +16,7 @@ class BikeSharingModel(mesa.Model):
         self.width = GRID_WIDTH
         self.height = GRID_HEIGHT
         self.running = True
+        self.beta = BETA
 
         # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
         self.grid = CityRoadGrid(width=self.width, height=self.height)
@@ -81,11 +84,12 @@ class BikeSharingModel(mesa.Model):
                 dest, _ = self.pick_cell(d_key)
                 self.requests[o_zone] += 1
     
-                o_st = self.nearest_station( #verificar se tem bikes, se não tiver, procurar a mais próxima com bikes e que esteja dentro do max walking distance
-                    origin, lambda s: s.bikes > 0
-                    and manhattan(origin, s.xy) <= self.max_walk)
-                d_st = self.nearest_station(dest) #verificar se tem free docks, se não tiver, procurar a mais próxima com free docks e que esteja dentro do max walking distance
-                if o_st is None:               # longe de estações ou sem bicicletas
+                o_st = self.pick_station(origin, "pickup",
+                         ok=lambda s: s.bikes > 0,
+                         max_walk=self.max_walk)
+                d_st = self.pick_station(dest, "dropoff")
+
+                if o_st is None:                # longe de estações ou sem bicicletas
                     self.unmet += 1
                     self.unmet_by_zone[o_zone] += 1
                     self.add_flash(origin, RED)
@@ -96,9 +100,30 @@ class BikeSharingModel(mesa.Model):
                 self.walk_minutes += self.walk_time(origin, o_st.xy)
                 Person(self, origin, dest, o_st, d_st, o_zone)
 
-    #def _create_stations(self):
-        #criar bicicletas dentro
-        
+    def pick_station(self, pos, kind, ok=lambda s: True, max_walk=None):
+        cands, costs = [], []
+        for s in self.stations:
+            if not ok(s):
+                continue
+            d = get_manhattan_distance(pos, s.xy)
+            if max_walk is not None and d > max_walk:
+                continue
+            inc = getattr(s, f"incentive_{kind}")
+            cands.append(s)
+            costs.append(d - inc) 
+
+        if not cands:
+            return None
+
+        costs = np.array(costs, dtype=float)
+        w = np.exp(-self.beta * (costs - costs.min()))
+        p = w / w.sum()
+        return cands[self.rng.choice(len(cands), p=p)]
+
+    def update_incentives(self):
+        hour = (self.steps // 60) % 24
+        for s in self.stations:         
+            s.update_incentives(hour)
 
     """ def _create_vans(self):
         for _ in range(N_VANS):
@@ -107,6 +132,8 @@ class BikeSharingModel(mesa.Model):
     
     def step(self):
         """1-minute simulation step"""
+        if self.steps % 60 == 0: # de hora em hora, atualizar incentivos
+            self.update_incentives()
         if self.steps <= self.shift_ticks:
             # self.spawn_users()  # Refactoring
             self.agents.select(agent_type=Person).shuffle_do("step")
