@@ -20,10 +20,10 @@ class BikeSharingModel(mesa.Model):
         self.depot_pos = self.grid.depot_pos
 
         # Clock (07:00 to 19:00, 720 mins)
-        self.shift_ticks = SHIFT_TICKS  #?
+        self.shift_ticks = SHIFT_TICKS  #ver depois tempo
 
         # Load data-driven stations (N, locations, dock capacities, initial bikes)
-        self.stations = self.grid.stations_metadata
+        self.stations = self.grid.stations_metadata #por numa funçao
         self.station_agents = []
         for st in self.stations:
             agent = BikeStation(
@@ -38,8 +38,7 @@ class BikeSharingModel(mesa.Model):
             self.grid.place_agent(agent, (st["x"], st["y"]))
             self.station_agents.append(agent)
 
-        self.bikes = []
-        self.vans = []
+        self.vans = self.create_vans(self, VAN_CAPACITY)
 
         # evaluation metrics
         self.balked = 0
@@ -96,19 +95,15 @@ class BikeSharingModel(mesa.Model):
                 self.walk_minutes += self.walk_time(origin, o_st.xy)
                 Person(self, origin, dest, o_st, d_st, o_zone)
 
-    #def _create_stations(self):
-        #criar bicicletas dentro
-        
-
-    """ def _create_vans(self):
+    def create_vans(self, N_VANS, VAN_CAPACITY):
         for _ in range(N_VANS):
             van = RebalancingVans(self, VAN_CAPACITY, 0) 
-            self.grid.place_agent(van, DEPOT_POS) """
+            self.grid.place_agent(van, self.depot_pos)
     
     def step(self):
         """1-minute simulation step"""
         if self.steps <= self.shift_ticks:
-            # self.spawn_users()  # Refactoring
+            # self.spawn_users() 
             self.agents.select(agent_type=Person).shuffle_do("step")
             # self.agents.select(agent_type=RebalancingVans).shuffle_do("step")
         if self.steps >= self.shift_ticks:
