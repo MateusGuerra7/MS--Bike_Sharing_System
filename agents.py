@@ -4,9 +4,14 @@ from colors import STATE_COLORS
 from constants import (
     BATTERY_CONSUMPTION_RATE,
     CYCLING_SPEED,
+    INCENTIVE_DEADZONE,
+    MAX_INCENTIVE,
+    NET_FLOW,
     RIDING_STATES,
     VAN_CAPACITY,
     VAN_SPEED,
+    W_CURRENT,
+    W_EXPECTED,
     WALKING_SPEED,
 )
 from state import PersonState, StationState
@@ -21,6 +26,8 @@ class BikeStation(mesa.Agent):
         self.capacity = capacity
         self.zone_type = zone_type
         self.occupied_docks = occupied_docks
+        self.incentive_pickup = 0.0    # aplica-se a quem levanta bicicleta aqui
+        self.incentive_dropoff = 0.0   # aplica-se a quem deixa bicicleta aqui
 
     @property
     def free_docks(self):
@@ -45,6 +52,37 @@ class BikeStation(mesa.Agent):
             self.occupied_docks += 1
             return True
         return False
+    
+    def update_incentives(self, hour):
+        self.incentive_pickup  = self.calc_pickup(hour)
+        self.incentive_dropoff = self.calc_dropoff(hour)
+
+    @staticmethod
+    def _period(hour):
+        if hour < 10:
+            return 0   # manhã
+        if hour < 16:
+            return 1   # meio-dia
+        return 2       # tarde
+
+    def _pressure(self, hour):
+        """Score em [-1, 1]: >0 a estação enche (incentivar pickup), <0 esvazia (incentivar dropoff)."""
+        expected = NET_FLOW.get(self.zone_type, (0.0, 0.0, 0.0))[self._period(hour)]
+        current = 2 * self.fill_ratio - 1          # vazia = -1, meio = 0, cheia = +1
+        s = W_EXPECTED * expected + W_CURRENT * current
+        return 0.0 if abs(s) < INCENTIVE_DEADZONE else s
+
+    def calc_pickup(self, hour):
+        s = self._pressure(hour)
+        if s <= 0 or self.occupied_docks == 0:     # não incentivar a levantar numa estação vazia
+            return 0.0
+        return MAX_INCENTIVE * s
+
+    def calc_dropoff(self, hour):
+        s = self._pressure(hour)
+        if s >= 0 or self.free_docks == 0:         # não incentivar a deixar numa estação cheia
+            return 0.0
+        return MAX_INCENTIVE * -s
 
 
 class Bike(mesa.Agent):

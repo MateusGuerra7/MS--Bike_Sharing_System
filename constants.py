@@ -51,11 +51,21 @@ RIDING_STATES = (PersonState.RIDING, PersonState.REROUTING_RIDING)
 
 # --- Mobility, Battery & Operational Parameters -------------------------------
 MAX_WALK_BLOCKS = 4     # 4 blocks = 12 cells = 560 m (~6 min max access walk)
+# Distância máxima que cada pessoa aceita andar (por lado), sorteada de uma lognormal
+WALK_MEDIAN_CELLS = 8   # ~375 m: metade das pessoas aceita andar até aqui (p10 ~4, p90 ~15 células)
+WALK_SIGMA = 0.5        # dispersão em log-espaço
+WALK_MIN_CELLS = 3      # 1 quarteirão
+WALK_MAX_CELLS = 20     # ~930 m, corta a cauda
 MAX_DETOUR_BLOCKS = 4   # 4 blocks = 12 cells = 560 m (~2 min max detour ride)
 BATTERY_CONSUMPTION_RATE = 1.0 / ROAD_INTERVAL   # 1.0% SoC per 140 m block (~0.333%/cell)
 BATTERY_RECHARGE_RATE = 0.5                      # +0.5% SoC per minute docked
 MIN_OPERATIONAL_SOC = 20.0
 PATIENCE_THRESHOLD = 5
+# Paciência (minutos de espera tolerados) de cada pessoa, sorteada de uma lognormal
+PATIENCE_MEDIAN_MIN = PATIENCE_THRESHOLD   # metade das pessoas espera até 5 min (p10 ~2, p90 ~11)
+PATIENCE_SIGMA = 0.6                       # dispersão em log-espaço
+PATIENCE_MIN_MIN = 1
+PATIENCE_MAX_MIN = 20
 
 SHIFT_TICKS = 720       # 07:00 to 19:00 (1 tick = 1 min)
 NUM_VANS = 2
@@ -65,3 +75,19 @@ VAN_COST_PER_BLOCK = 0.15   # 0.15 EUR / 140 m block (0.05 EUR / cell)
 HANDLING_COST_EUR = 0.12
 INCENTIVE_REWARD_EUR = 0.25
 CHARGE_COST_PER_MIN_EUR = 0.006
+
+MAX_INCENTIVE = 6.0         # em células (~280 m de caminhada compensada)
+BETA = 0.7
+
+NET_FLOW = {
+    #                   manhã 7-10  meio-dia 10-16  tarde 16-19
+    ZONE_RESIDENTIAL:     (-0.8,        0.0,          +0.8),
+    ZONE_CENTRAL:         (+0.6,        0.1,          -0.6),
+    ZONE_UNIVERSITY:      (+0.8,        0.0,          -0.6),
+    ZONE_TRANSPORT_HUB:   (-0.5,        0.0,          +0.5),
+    ZONE_BUSINESS_OFFICE: (+0.9,        0.0,          -0.9),
+}
+W_EXPECTED = 0.7            # peso da zona/hora
+W_CURRENT = 0.3             # peso do estado atual (fill ratio)
+INCENTIVE_DEADZONE = 0.15   # |score| abaixo disto -> sem incentivo
+
