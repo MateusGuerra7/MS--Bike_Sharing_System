@@ -25,12 +25,15 @@ class BikeSharingModel(mesa.Model):
         # Load data-driven stations (N, locations, dock capacities, initial bikes)
         self.stations = self.grid.stations_metadata #por numa funçao
         self.station_agents = []
+        
         for st in self.stations:
+            bikes = [Bike(model=self, battery=100.0) for _ in range(st["initial_bikes"])] # TODO: battery
+            
             agent = BikeStation(
                 model=self,
                 zone_type=st["zone"],
                 capacity=st["capacity"],
-                occupied_docks=st["initial_bikes"],
+                bikes= bikes,
                 station_id=st["id"],
                 name=st["name"],
                 is_depot=st.get("is_depot", False),
