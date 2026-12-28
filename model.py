@@ -16,9 +16,13 @@ from constants import (
     WALK_MEDIAN_CELLS,
     WALK_MIN_CELLS,
     WALK_SIGMA,
+    DEMAND_CSV_PATH,
+    TOTAL_USERS_PER_DAY,
+    KAPPA
 )
 from space import CityRoadGrid
 import numpy as np
+from demand import Demand
 
 
 class BikeSharingModel(mesa.Model):
@@ -30,13 +34,14 @@ class BikeSharingModel(mesa.Model):
         self.height = GRID_HEIGHT
         self.running = True
         self.beta = BETA
+        self.demand = Demand(sheet_csv=DEMAND_CSV_PATH, rng=self.rng, users_per_day=TOTAL_USERS_PER_DAY, kappa= KAPPA) 
 
         # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
         self.grid = CityRoadGrid(width=self.width, height=self.height)
         self.depot_pos = self.grid.depot_pos
 
-        # Clock (07:00 to 19:00, 720 mins)
-        self.shift_ticks = SHIFT_TICKS  #?
+        # Clock (07:00 to 00:00, 1020 mins)
+        self.shift_ticks = SHIFT_TICKS  
 
         # Load data-driven stations (N, locations, dock capacities, initial bikes)
         self.stations = self.grid.stations_metadata
@@ -95,43 +100,37 @@ class BikeSharingModel(mesa.Model):
         path = self.grid.get_shortest_road_path(pos, target)
         return path[1] if len(path) > 1 else path[0]
 
-    #refactoring
-    def spawn_users(self):
-            hour = self.hour
-            n =self.rng.poisson(self.arrival_rate * demand_factor(hour))
+    def spawn_users(self): 
+        hour = self.hour
     
-            if 7 <= hour <= 9:
-                o_key, d_key = "generation", "attraction"   # casa -> centro
-            elif 17 <= hour <= 19:
-                o_key, d_key = "attraction", "generation"   # centro -> casa
-            else:
-                o_key, d_key = "generation", "attraction"
-    
-            for _ in range(n):
-                origin, o_zone = self.pick_cell(o_key)
-                dest, _ = self.pick_cell(d_key)
-                self.requests[o_zone] += 1
-                max_walk = self.sample_max_walk()   # tolerância individual a andar
+        for o_zone, d_zone in self.demand.sample(hour):
+            origin = self.grid.get_zone_spawn_cell(o_zone, self.rng)
+            dest   = self.grid.get_zone_spawn_cell(d_zone, self.rng)
 
-                o_st = self.pick_station(origin, "pickup",
-                         ok=lambda s: s.occupied_docks > 0,
-                         max_walk=max_walk)
-                d_st = self.pick_station(dest, "dropoff",
-                         max_walk=max_walk) # verify if there are free docks at the destination station
+            self.requests[o_zone] += 1
 
-                if o_st is None or d_st is None:  # longe de estações ou sem bicicletas
-                    self.unmet += 1
-                    self.unmet_by_zone[o_zone] += 1
-                    self.add_flash(origin, RED)
-                    continue
-                if o_st is d_st:               # origem e destino na mesma estação
-                    continue
-    
-                self.walk_minutes += self.walk_time(origin, o_st.pos)
-                person = Person(self, dest, o_st, d_st,
-                                max_waiting_time=self.sample_patience(),
-                                max_walking_distance=max_walk)
-                self.grid.place_agent(person, self.grid.snap_to_road(origin))
+            max_walk = self.sample_max_walk()   # tolerância individual a andar
+
+            o_st = self.pick_station(origin, "pickup",
+                        ok=lambda s: s.occupied_docks > 0,
+                        max_walk=max_walk)
+            d_st = self.pick_station(dest, "dropoff",
+                        max_walk=max_walk) # verify if there are free docks at the destination station
+
+            #isto nao existe
+            if o_st is None or d_st is None:  # longe de estações ou sem bicicletas
+                self.unmet += 1
+                self.unmet_by_zone[o_zone] += 1
+                self.add_flash(origin, RED)
+                continue
+            if o_st is d_st:               # origem e destino na mesma estação
+                continue
+
+            self.walk_minutes += self.walk_time(origin, o_st.pos)
+            person = Person(self, dest, o_st, d_st,
+                            max_waiting_time=self.sample_patience(),
+                            max_walking_distance=max_walk)
+            self.grid.place_agent(person, self.grid.snap_to_road(origin))
 
     def pick_station(self, pos, kind, ok=lambda s: True, max_walk=None):
         cands, costs = [], []
