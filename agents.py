@@ -8,43 +8,48 @@ from constants import (
     VAN_CAPACITY,
     VAN_SPEED,
     WALKING_SPEED,
+    BATTERY_RECHARGE_RATE
 )
-from state import PersonState, StationState
-
+from state import PersonState
 
 class BikeStation(mesa.Agent):
-    def __init__(self, model, zone_type, capacity, occupied_docks, station_id=None, name="", is_depot=False):
+    def __init__(self, model, zone_type, capacity, bikes, station_id=None, name="", is_depot=False):
         super().__init__(model)
         self.station_id = station_id
         self.name = name
         self.is_depot = is_depot
         self.capacity = capacity
         self.zone_type = zone_type
-        self.occupied_docks = occupied_docks
+        self.bikes = bikes
 
+    @property
+    def occupied_docks(self):             
+        return len(self.bikes)
+    
     @property
     def free_docks(self):
-        return self.capacity - self.occupied_docks
-
-    @property
-    def state(self):
-        return StationState.FULL if self.occupied_docks == self.capacity else StationState.AVAILABLE
+        return self.capacity - len(self.bikes)
 
     @property
     def fill_ratio(self):
         return self.occupied_docks / self.capacity if self.capacity > 0 else 0.0
 
-    def take_bike(self):
-        if self.occupied_docks > 0:
-            self.occupied_docks -= 1
+    def take_bike(self, distance_cells):
+        for bike in self.bikes:
+            if bike.can_reach(distance_cells):
+                self.bikes.remove(bike)
+                return bike
+        return None
+
+    def return_bike(self, bike):
+        if self.free_docks > 0:
+            self.bikes.append(bike)
             return True
         return False
 
-    def return_bike(self):
-        if self.free_docks > 0:
-            self.occupied_docks += 1
-            return True
-        return False
+    def step(self):
+        for bike in self.bikes:
+            bike.charge()
 
 
 class Bike(mesa.Agent):
@@ -55,32 +60,44 @@ class Bike(mesa.Agent):
     def use(self, distance_cells):
         self.battery = max(0.0, self.battery - distance_cells * BATTERY_CONSUMPTION_RATE)
 
+    def can_reach(self, distance_cells): 
+        required_soc = distance_cells * BATTERY_CONSUMPTION_RATE
+        return self.battery >= required_soc
+
+    def charge(self):
+        self.battery = min(100.0, self.battery + BATTERY_RECHARGE_RATE)
 
 class RebalancingVans(mesa.Agent):
-    def __init__(self, model, max_capacity=VAN_CAPACITY, current_load=0):
+    def __init__(self, model, max_capacity=VAN_CAPACITY):
         super().__init__(model)
         self.max_capacity = max_capacity
-        self.current_load = current_load
+        self.bikes = []
         self.speed = VAN_SPEED  # cells per minute (12 cells/min = 4 blocks/min ~ 33.6 km/h)
+
+    @property
+    def current_load(self):
+        return len(self.bikes)
 
     @property
     def free_space(self):
         return self.max_capacity - self.current_load
 
     def pick_up(self, station, n):
-        n = min(n, self.free_space, station.occupied_docks)
-        station.occupied_docks -= n
-        self.current_load += n
+        n = min(max(0, n), station.occupied_docks, self.free_space)
+        picked_bikes = station.bikes[:n]
+        del station.bikes[:n]
+        self.bikes.extend(picked_bikes)
         return n
 
     def drop_off(self, station, n):
-        n = min(n, self.current_load, station.free_docks)
-        station.occupied_docks += n
-        self.current_load -= n
+        n = min(max(0, n), len(self.bikes), station.free_docks)
+        dropped_bikes = self.bikes[:n]
+        del self.bikes[:n]
+        station.bikes.extend(dropped_bikes)
         return n
 
-        #policy rebalancing
-        #step
+    #policy rebalancing
+    #step
 
 class Person(mesa.Agent):
     def __init__(self, model, dest, o_station, d_station, max_waiting_time, max_walking_distance):
@@ -94,6 +111,7 @@ class Person(mesa.Agent):
         self.max_waiting_time = max_waiting_time
         self.state = PersonState.IDLE_UNSPAWNED 
         self.progress = 0
+        self.bike = None
 
     @property
     def color(self): 
@@ -113,48 +131,68 @@ class Person(mesa.Agent):
 
     @property
     def speed(self):
-        return CYCLING_SPEED if self.state in RIDING_STATES else WALKING_SPEED
+        return CYCLING_SPEED if self.bike is not None else WALKING_SPEED
+
+    @property
+    def distance_cells(self, d_station):
+        return self.model.path_distance(self.o_station.pos, d_station) 
 
     def move(self):
+        distance_cells = 0
         self.progress += self.speed
         while self.progress >= 1 and self.pos != self.target:
             self.model.grid.move_agent(self, self.model.next_cell(self.pos, self.target))
-            self.progress -= 1          
-            if self.state not in RIDING_STATES:
+            self.progress -= 1  
+            distance_cells += 1        
+            if self.bike is None:
                 self.walking_distance += 1
-        if self.pos == self.target:
+        arrived = self.pos == self.target
+        if arrived:
             self.progress = 0
-            return True
-        return False
-      
+
+        return arrived, distance_cells
+        
     def step(self):
         match self.state:
             case PersonState.IDLE_UNSPAWNED:
                 #ver se origem e destination estao livres?
                 self.state = PersonState.WALKING_TO_ORIGIN 
             case PersonState.WALKING_TO_ORIGIN:
-                if self.move():
-                    self.state = PersonState.RIDING if self.o_station.take_bike() else PersonState.WAITING_AT_STATION       
+                arrived, _ = self.move()
+                if arrived:
+                    bike = self.o_station.take_bike(self.distance_cells(self.d_station)) 
+                    if bike is not None:
+                        self.bike = bike
+                        self.state = PersonState.RIDING
+                    else:
+                        self.state = PersonState.WAITING_AT_STATION
             case PersonState.WAITING_AT_STATION:
-                if self.o_station.take_bike():
+                bike = self.o_station.take_bike(self.distance_cells(self.d_station))
+                if bike is not None: 
+                    self.bike = bike
                     self.state = PersonState.RIDING
                 else:
                     self.waiting_time += 1
                     if self.waiting_time >= self.max_waiting_time:
                         self.state = PersonState.BALKED
             case PersonState.RIDING: #falta func recompensa
-                if self.move():
+                arrived, distance_cells = self.move()
+                self.bike.use(distance_cells)
+                if arrived:
                     if self.d_station.return_bike():
+                        self.bike = None
                         self.state = PersonState.SATISFIED
                     else:
                         alt_dock = self.model.nearest_station(self.dest, lambda s: s.free_docks > 0 and self.model.path_distance(s.pos, self.dest) <= self.max_walking_distance) #imporvisado por agr
-                        if alt_dock is not None:
+                        if alt_dock is not None and self.bike.can_reach(self.distance_cells(alt_dock)):
                             self.d_station = alt_dock
                             self.state = PersonState.REROUTING_RIDING
                         else:
                             self.state = PersonState.WAITING_DOCK
             case PersonState.REROUTING_RIDING:
-                if self.move():
+                arrived, distance_cells = self.move()
+                self.bike.use(distance_cells)
+                if arrived:
                     if self.d_station.return_bike():
                         self.state = PersonState.SATISFIED
                     else:
@@ -166,8 +204,9 @@ class Person(mesa.Agent):
                         self.state = PersonState.BALKED
                     else:
                         self.state = PersonState.SATISFIED
-            case PersonState.SATISFIED | PersonState.BALKED:             
-                if self.move():
+            case PersonState.SATISFIED | PersonState.BALKED:          
+                arrived, _ = self.move()   
+                if arrived:
                     self.model.total_waiting_time += self.waiting_time
                     if self.state == PersonState.BALKED:
                         self.model.balked += 1

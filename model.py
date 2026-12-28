@@ -97,7 +97,7 @@ class BikeSharingModel(mesa.Model):
 
     def create_vans(self, N_VANS, VAN_CAPACITY):
         for _ in range(N_VANS):
-            van = RebalancingVans(self, VAN_CAPACITY, 0) 
+            van = RebalancingVans(self, VAN_CAPACITY) 
             self.grid.place_agent(van, self.depot_pos)
     
     def step(self):
@@ -105,6 +105,7 @@ class BikeSharingModel(mesa.Model):
         if self.steps <= self.shift_ticks:
             # self.spawn_users() 
             self.agents.select(agent_type=Person).shuffle_do("step")
+            self.agents.select(agent_type=BikeStation).shuffle_do("step")
             # self.agents.select(agent_type=RebalancingVans).shuffle_do("step")
         if self.steps >= self.shift_ticks:
             self.running = False

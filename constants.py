@@ -47,7 +47,6 @@ ZONE_NAMES = [
 WALKING_SPEED = 2       # 2 cells/min  (2/3 block/min = 93.3 m/min ~ 5.6 km/h)
 CYCLING_SPEED = 6       # 6 cells/min  (2 blocks/min   = 280.0 m/min ~ 16.8 km/h)
 VAN_SPEED = 12          # 12 cells/min (4 blocks/min   = 560.0 m/min ~ 33.6 km/h)
-RIDING_STATES = (PersonState.RIDING, PersonState.REROUTING_RIDING)
 
 # --- Mobility, Battery & Operational Parameters -------------------------------
 MAX_WALK_BLOCKS = 4     # 4 blocks = 12 cells = 560 m (~6 min max access walk)

@@ -1,9 +1,4 @@
 from enum import Enum, auto
-
-class StationState(Enum):
-    FULL = auto()   
-    AVAILABLE = auto()  
-
 class PersonState(Enum):
     IDLE_UNSPAWNED = auto()
     WALKING_TO_ORIGIN = auto()   
