@@ -29,23 +29,23 @@ def presence_shares(Arrival_matrix, return_vector):
 
     return person_percentage_per_zone
 
-def build_matrix(arr):
+def build_matrix(arr, hub):
     zones_matrix = {z: i for i, z in enumerate(ZONES)}
-    Arrrival_matrix, return_vector = arr[ACTIVITY_ZONE].to_numpy(float), arr[ZONE_RESIDENTIAL].to_numpy(float)
-    person_percentage_per_zone = presence_shares(Arrrival_matrix, return_vector)
+    Arrival_matrix, return_vector = arr[ACTIVITY_ZONE].to_numpy(float), arr[ZONE_RESIDENTIAL].to_numpy(float)
+    person_percentage_per_zone = presence_shares(Arrival_matrix, return_vector)
     Trips = np.zeros((24, len(ZONES), len(ZONES)))
 
     for k, z in enumerate(ACTIVITY_ZONE):
-        f = HUB_PERCENTAGE[z]
-        Trips[:, zones_matrix[ZONE_RESIDENTIAL], zones_matrix[z]] += Arrrival_matrix[:, k] * (1 - f) 
-        Trips[:, zones_matrix[ZONE_TRANSPORT_HUB], zones_matrix[z]] += Arrrival_matrix[:, k] * f       
+        f = hub[z]
+        Trips[:, zones_matrix[ZONE_RESIDENTIAL], zones_matrix[z]] += Arrival_matrix[:, k] * (1 - f) 
+        Trips[:, zones_matrix[ZONE_TRANSPORT_HUB], zones_matrix[z]] += Arrival_matrix[:, k] * f       
         dep = return_vector * person_percentage_per_zone[:, k]                
         Trips[:, zones_matrix[z], zones_matrix[ZONE_RESIDENTIAL]] += dep * (1 - f)
         Trips[:, zones_matrix[z], zones_matrix[ZONE_TRANSPORT_HUB]] += dep * f
     return Trips
 
-def demand_tables(arr, users_per_day, rng, kappa=None):
-    Trips = build_matrix(arr)
+def demand_tables(arr, users_per_day, rng, hub, kappa=None):
+    Trips = build_matrix(arr, hub)
     number_of_zones = len(ZONES)
 
     if kappa is not None:
@@ -79,7 +79,7 @@ class Demand:
         self.rng = rng
 
         arr = zone_arrivals(sheet_csv)
-        Weights, lam = demand_tables(arr, users_per_day, self.rng, kappa)
+        Weights, lam = demand_tables(arr, users_per_day, self.rng, HUB_PERCENTAGE, kappa)
 
         self.Weights_per_hour = {h: Weights[h] for h in range(7, 24)}
         self.lam_per_hour = {h: lam[h] for h in range(7, 24)}

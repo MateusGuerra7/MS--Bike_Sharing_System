@@ -1,5 +1,5 @@
 from pathlib import Path
-from state import PersonState
+from enum import Enum, auto
 
 # --- Repository Paths ---------------------------------------------------------
 ROOT_DIR = Path(__file__).resolve().parent
@@ -105,4 +105,18 @@ NET_FLOW = {
 W_EXPECTED = 0.7            # peso da zona/hora
 W_CURRENT = 0.3             # peso do estado atual (fill ratio)
 INCENTIVE_DEADZONE = 0.15   # |score| abaixo disto -> sem incentivo
-TOTAL_USERS_PER_DAY = 273476 #habitantes porto
+TOTAL_USERS_PER_DAY = 1367 #0.5% da populaçao do porto usa (273476)
+
+# State 
+
+class PersonState(Enum):
+    IDLE_UNSPAWNED = auto()
+    WALKING_TO_ORIGIN = auto()   
+    WAITING_AT_STATION = auto()             
+    RIDING = auto()        
+    REROUTING_RIDING = auto()
+    SATISFIED = auto()      
+    BALKED = auto()   
+    WAITING_DOCK = auto()  
+
+

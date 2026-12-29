@@ -13,9 +13,8 @@ from constants import (
     W_CURRENT,
     W_EXPECTED,
     WALKING_SPEED,
+    PersonState
 )
-from state import PersonState, StationState
-
 
 class BikeStation(mesa.Agent):
     def __init__(self, model, zone_type, capacity, occupied_docks, station_id=None, name="", is_depot=False):
