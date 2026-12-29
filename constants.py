@@ -55,6 +55,8 @@ BATTERY_CONSUMPTION_RATE = 1.0 / ROAD_INTERVAL   # 1.0% SoC per 140 m block (~0.
 BATTERY_RECHARGE_RATE = 0.5                      # +0.5% SoC per minute docked
 MIN_OPERATIONAL_SOC = 20.0
 PATIENCE_THRESHOLD = 5
+INITIAL_SOC_MEAN = 0.95      
+INITIAL_SOC_KAPPA = 10       
 
 SHIFT_TICKS = 720       # 07:00 to 19:00 (1 tick = 1 min)
 NUM_VANS = 2

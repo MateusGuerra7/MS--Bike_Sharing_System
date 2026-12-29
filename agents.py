@@ -133,9 +133,8 @@ class Person(mesa.Agent):
     def speed(self):
         return CYCLING_SPEED if self.bike is not None else WALKING_SPEED
 
-    @property
-    def distance_cells(self, d_station):
-        return self.model.path_distance(self.o_station.pos, d_station) 
+    def distance_to(self, d_station):
+        return self.model.path_distance(self.pos, d_station.pos) 
 
     def move(self):
         distance_cells = 0
@@ -160,14 +159,14 @@ class Person(mesa.Agent):
             case PersonState.WALKING_TO_ORIGIN:
                 arrived, _ = self.move()
                 if arrived:
-                    bike = self.o_station.take_bike(self.distance_cells(self.d_station)) 
+                    bike = self.o_station.take_bike(self.distance_to(self.d_station)) 
                     if bike is not None:
                         self.bike = bike
                         self.state = PersonState.RIDING
                     else:
                         self.state = PersonState.WAITING_AT_STATION
             case PersonState.WAITING_AT_STATION:
-                bike = self.o_station.take_bike(self.distance_cells(self.d_station))
+                bike = self.o_station.take_bike(self.distance_to(self.d_station))
                 if bike is not None: 
                     self.bike = bike
                     self.state = PersonState.RIDING
@@ -179,12 +178,12 @@ class Person(mesa.Agent):
                 arrived, distance_cells = self.move()
                 self.bike.use(distance_cells)
                 if arrived:
-                    if self.d_station.return_bike():
+                    if self.d_station.return_bike(self.bike):
                         self.bike = None
                         self.state = PersonState.SATISFIED
                     else:
                         alt_dock = self.model.nearest_station(self.dest, lambda s: s.free_docks > 0 and self.model.path_distance(s.pos, self.dest) <= self.max_walking_distance) #imporvisado por agr
-                        if alt_dock is not None and self.bike.can_reach(self.distance_cells(alt_dock)):
+                        if alt_dock is not None and self.bike.can_reach(self.distance_to(alt_dock)):
                             self.d_station = alt_dock
                             self.state = PersonState.REROUTING_RIDING
                         else:
@@ -193,16 +192,19 @@ class Person(mesa.Agent):
                 arrived, distance_cells = self.move()
                 self.bike.use(distance_cells)
                 if arrived:
-                    if self.d_station.return_bike():
+                    if self.d_station.return_bike(self.bike):
+                        self.bike = None
                         self.state = PersonState.SATISFIED
                     else:
                         self.state = PersonState.WAITING_DOCK
             case PersonState.WAITING_DOCK:
                 self.waiting_time += 1
-                if self.d_station.return_bike():
+                if self.d_station.return_bike(self.bike):
                     if self.waiting_time >= self.max_waiting_time: #confirmar se fazemos assim ou duas thresholds
+                        self.bike = None
                         self.state = PersonState.BALKED
                     else:
+                        self.bike = None
                         self.state = PersonState.SATISFIED
             case PersonState.SATISFIED | PersonState.BALKED:          
                 arrived, _ = self.move()   

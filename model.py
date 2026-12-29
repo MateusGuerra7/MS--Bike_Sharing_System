@@ -2,8 +2,9 @@ from typing import Optional
 import mesa
 from agents import Bike, BikeStation, Person, RebalancingVans
 from colors import RED
-from constants import GRID_HEIGHT, GRID_WIDTH, SHIFT_TICKS, VAN_CAPACITY
+from constants import GRID_HEIGHT, GRID_WIDTH, SHIFT_TICKS, VAN_CAPACITY, NUM_VANS, INITIAL_SOC_KAPPA, INITIAL_SOC_MEAN
 from space import CityRoadGrid
+
 
 
 class BikeSharingModel(mesa.Model):
@@ -27,7 +28,7 @@ class BikeSharingModel(mesa.Model):
         self.station_agents = []
         
         for st in self.stations:
-            bikes = [Bike(model=self, battery=100.0) for _ in range(st["initial_bikes"])] # TODO: battery
+            bikes = [Bike(model=self, battery=self.sample_initial_soc()) for _ in range(st["initial_bikes"])] # TODO: battery
             
             agent = BikeStation(
                 model=self,
@@ -41,7 +42,7 @@ class BikeSharingModel(mesa.Model):
             self.grid.place_agent(agent, (st["x"], st["y"]))
             self.station_agents.append(agent)
 
-        self.vans = self.create_vans(self, VAN_CAPACITY)
+        self.vans = self.create_vans(NUM_VANS, VAN_CAPACITY)
 
         # evaluation metrics
         self.balked = 0
@@ -65,6 +66,11 @@ class BikeSharingModel(mesa.Model):
     def next_cell(self, pos, target):
         path = self.grid.get_shortest_road_path(pos, target)
         return path[1] if len(path) > 1 else path[0]
+
+    def sample_initial_soc(self):
+        a = INITIAL_SOC_MEAN * INITIAL_SOC_KAPPA
+        b = (1 - INITIAL_SOC_MEAN) * INITIAL_SOC_KAPPA
+        return 100.0 * self.rng.beta(a, b)
 
     #refactoring
     def spawn_users(self):
@@ -98,10 +104,13 @@ class BikeSharingModel(mesa.Model):
                 self.walk_minutes += self.walk_time(origin, o_st.xy)
                 Person(self, origin, dest, o_st, d_st, o_zone)
 
-    def create_vans(self, N_VANS, VAN_CAPACITY):
-        for _ in range(N_VANS):
-            van = RebalancingVans(self, VAN_CAPACITY) 
+    def create_vans(self, n_vans, capacity):
+        vans = []
+        for _ in range(n_vans):
+            van = RebalancingVans(self, capacity) 
             self.grid.place_agent(van, self.depot_pos)
+            vans.append(van)
+        return vans
     
     def step(self):
         """1-minute simulation step"""
