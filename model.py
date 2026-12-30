@@ -87,27 +87,18 @@ class BikeSharingModel(mesa.Model):
                 origin, o_zone = self.pick_cell(o_key)
                 dest, _ = self.pick_cell(d_key)
                 self.requests[o_zone] += 1
-                max_walk = Person.sample_max_walk(self.rng)   # tolerância individual a andar
+                
+                person = Person(self, origin, dest)
+                if not person.is_viable:
+                    person.remove()
+                    if not person.has_stations:   # longe de estações ou sem bicicletas
+                        self.unmet += 1
+                        self.unmet_by_zone[o_zone] += 1
+                        self.add_flash(origin, RED)
+                    continue                      # (ou origem e destino na mesma estação)
 
-                # origem: mais próxima com bicicletas; se a mais próxima está vazia, passa à seguinte
-                o_st, excess = self.pick_station(origin, max_walk,
-                         ok=lambda s: s.occupied_docks > 0)
-                # destino: mais próxima (se estiver cheia, o reroute trata disso no Person)
-                d_st, _ = self.pick_station(dest, max_walk)
-
-                if o_st is None or d_st is None:  # longe de estações ou sem bicicletas
-                    self.unmet += 1
-                    self.unmet_by_zone[o_zone] += 1
-                    self.add_flash(origin, RED)
-                    continue
-                if o_st is d_st:               # origem e destino na mesma estação
-                    continue
-    
-                self.walk_minutes += self.walk_time(origin, o_st.pos)
-                person = Person(self, dest, o_st, d_st,
-                                max_walking_distance=max_walk)   # paciência sorteada no __init__
-                self.excess_walk += excess # ?? e contar o numero de pessoas que andaram em excesso para saber a media de excesso de caminhada?
-                self.grid.place_agent(person, self.grid.snap_to_road(origin))
+                self.walk_minutes += self.walk_time(origin, person.o_station.pos)
+                self.grid.place_agent(person, person.origin)
 
     def pick_station(self, pos, max_walk, ok=lambda s: True):
         """Estação mais próxima de pos, dentro de max_walk, que cumpre ok.
