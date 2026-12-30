@@ -5,16 +5,8 @@ from colors import RED
 from constants import (
     GRID_HEIGHT,
     GRID_WIDTH,
-    PATIENCE_MAX_MIN,
-    PATIENCE_MEDIAN_MIN,
-    PATIENCE_MIN_MIN,
-    PATIENCE_SIGMA,
     SHIFT_TICKS,
     VAN_CAPACITY,
-    WALK_MAX_CELLS,
-    WALK_MEDIAN_CELLS,
-    WALK_MIN_CELLS,
-    WALK_SIGMA,
 )
 from space import CityRoadGrid
 import numpy as np
@@ -58,7 +50,7 @@ class BikeSharingModel(mesa.Model):
         # evaluation metrics
         self.balked = 0
         self.total_waiting_time = 0
-        self.excess_walk = 0   # Excess Access Walk (células): soma de d(escolhida) - d(mais próxima)
+        self.excess_walk = 0   # Excess Walk (células): soma de d(escolhida) - d(mais próxima), na origem e no reroute do destino
         # Involuntary Detour Cycling Blocks(t)
 
     @property
@@ -73,20 +65,6 @@ class BikeSharingModel(mesa.Model):
     #utlity functions
     def path_distance(self, a, b):
         return len(self.grid.get_shortest_road_path(a, b)) - 1
-
-    def nearest_station(self, pos, cond=lambda s: True):
-        cands = [s for s in self.agents_by_type[BikeStation] if cond(s)]
-        return min(cands, key=lambda s: self.path_distance(pos, s.pos), default=None)
-
-    def sample_max_walk(self):
-        """Distância máxima (células, por lado) que uma pessoa aceita andar: lognormal truncada."""
-        d = self.rng.lognormal(mean=np.log(WALK_MEDIAN_CELLS), sigma=WALK_SIGMA)
-        return int(np.clip(round(d), WALK_MIN_CELLS, WALK_MAX_CELLS))
-
-    def sample_patience(self):
-        """Minutos que uma pessoa aceita esperar (bicicleta ou doca): lognormal truncada."""
-        t = self.rng.lognormal(mean=np.log(PATIENCE_MEDIAN_MIN), sigma=PATIENCE_SIGMA)
-        return int(np.clip(round(t), PATIENCE_MIN_MIN, PATIENCE_MAX_MIN))
 
     #se calhar fazer path para o nearest station para person e van, para depois fazer a função de next cell, que vai ser usada no step do person
     def next_cell(self, pos, target):
@@ -109,7 +87,7 @@ class BikeSharingModel(mesa.Model):
                 origin, o_zone = self.pick_cell(o_key)
                 dest, _ = self.pick_cell(d_key)
                 self.requests[o_zone] += 1
-                max_walk = self.sample_max_walk()   # tolerância individual a andar
+                max_walk = Person.sample_max_walk(self.rng)   # tolerância individual a andar
 
                 # origem: mais próxima com bicicletas; se a mais próxima está vazia, passa à seguinte
                 o_st, excess = self.pick_station(origin, max_walk,
@@ -127,8 +105,7 @@ class BikeSharingModel(mesa.Model):
     
                 self.walk_minutes += self.walk_time(origin, o_st.pos)
                 person = Person(self, dest, o_st, d_st,
-                                max_waiting_time=self.sample_patience(),
-                                max_walking_distance=max_walk)
+                                max_walking_distance=max_walk)   # paciência sorteada no __init__
                 self.excess_walk += excess # ?? e contar o numero de pessoas que andaram em excesso para saber a media de excesso de caminhada?
                 self.grid.place_agent(person, self.grid.snap_to_road(origin))
 
