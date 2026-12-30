@@ -3,7 +3,6 @@ import mesa
 from agents import Bike, BikeStation, Person, RebalancingVans
 from colors import RED
 from constants import (
-    BETA,
     GRID_HEIGHT,
     GRID_WIDTH,
     PATIENCE_MAX_MIN,
@@ -29,7 +28,6 @@ class BikeSharingModel(mesa.Model):
         self.width = GRID_WIDTH
         self.height = GRID_HEIGHT
         self.running = True
-        self.beta = BETA
 
         # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
         self.grid = CityRoadGrid(width=self.width, height=self.height)
@@ -60,7 +58,7 @@ class BikeSharingModel(mesa.Model):
         # evaluation metrics
         self.balked = 0
         self.total_waiting_time = 0
-        # Excess Access Walk Blocks(t)
+        self.excess_walk = 0   # Excess Access Walk (células): soma de d(escolhida) - d(mais próxima)
         # Involuntary Detour Cycling Blocks(t)
 
     @property
@@ -113,11 +111,11 @@ class BikeSharingModel(mesa.Model):
                 self.requests[o_zone] += 1
                 max_walk = self.sample_max_walk()   # tolerância individual a andar
 
-                o_st = self.pick_station(origin, "pickup",
-                         ok=lambda s: s.occupied_docks > 0,
-                         max_walk=max_walk)
-                d_st = self.pick_station(dest, "dropoff",
-                         max_walk=max_walk) # verify if there are free docks at the destination station
+                # origem: mais próxima com bicicletas; se a mais próxima está vazia, passa à seguinte
+                o_st, excess = self.pick_station(origin, max_walk,
+                         ok=lambda s: s.occupied_docks > 0)
+                # destino: mais próxima (se estiver cheia, o reroute trata disso no Person)
+                d_st, _ = self.pick_station(dest, max_walk)
 
                 if o_st is None or d_st is None:  # longe de estações ou sem bicicletas
                     self.unmet += 1
@@ -131,32 +129,31 @@ class BikeSharingModel(mesa.Model):
                 person = Person(self, dest, o_st, d_st,
                                 max_waiting_time=self.sample_patience(),
                                 max_walking_distance=max_walk)
+                self.excess_walk += excess # ?? e contar o numero de pessoas que andaram em excesso para saber a media de excesso de caminhada?
                 self.grid.place_agent(person, self.grid.snap_to_road(origin))
 
-    def pick_station(self, pos, kind, ok=lambda s: True, max_walk=None):
-        cands, costs = [], []
+    def pick_station(self, pos, max_walk, ok=lambda s: True):
+        """Estação mais próxima de pos, dentro de max_walk, que cumpre ok.
+
+        Percorre as estações no raio por ordem de distância: se a mais próxima não serve
+        (ex.: vazia), tenta a 2ª, a 3ª, ...
+        Devolve (estação, excesso), em que excesso = d(escolhida) - d(mais próxima no raio),
+        ou (None, 0) se nenhuma estação no raio serve.
+        """
+        in_range = []
         for s in self.station_agents:
-            if not ok(s):
-                continue
             d = self.grid.get_manhattan_distance(pos, s.pos)
-            if max_walk is not None and d > max_walk:
-                continue
-            inc = getattr(s, f"incentive_{kind}")
-            cands.append(s)
-            costs.append(d - inc) 
+            if d <= max_walk:
+                in_range.append((d, s))
+        in_range.sort(key=lambda t: t[0])
 
-        if not cands:
-            return None
-
-        costs = np.array(costs, dtype=float)
-        w = np.exp(-self.beta * (costs - costs.min()))
-        p = w / w.sum()
-        return cands[self.rng.choice(len(cands), p=p)]
-
-    def update_incentives(self):
-        hour = self.hour
-        for s in self.station_agents:
-            s.update_incentives(hour)
+        if not in_range:
+            return None, 0
+        d_nearest = in_range[0][0]
+        for d, s in in_range:
+            if ok(s):
+                return s, d - d_nearest
+        return None, 0
 
     """ def _create_vans(self):
         for _ in range(N_VANS):
@@ -165,8 +162,6 @@ class BikeSharingModel(mesa.Model):
     
     def step(self):
         """1-minute simulation step"""
-        if (self.steps - 1) % 60 == 0: # de hora em hora (incl. 1º tick), atualizar incentivos
-            self.update_incentives()
         if self.steps <= self.shift_ticks:
             # self.spawn_users()  # Refactoring
             self.agents.select(agent_type=Person).shuffle_do("step")
