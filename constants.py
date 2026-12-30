@@ -62,6 +62,12 @@ HUB_VALIDATION_PERIOD_SHARES = { # com base na utilizaçao do metro
     "evening_tail": (19, 20, (1 - 0.222 - 0.332 - 0.273) / 12),
 }
 KAPPA = 100
+    # INTER_ACTIVITY_SHARE: fração das saídas de uma atividade que vão para outra.
+    # O PMUS do Porto (2024) dá 2,6 viagens/dia aos residentes. Com uma só saída
+    # de casa por dia seriam 1,6 atividades e uma fração de 0,6/1,6 = 0,37, que é
+    # aproximadamente o máximo. Como há quem vá a casa a meio do dia, usa-se 0,2.
+    # É uma suposição: testar a sensibilidade com 0,1 e 0,35.
+INTER_ACTIVITY_SHARE = 0.2   
 
 # --- Agent Kinematics (cells per 1-minute tick) -------------------------------
 # 1 cell = 46.67 m; 1 block = 3 cells = 140 m
