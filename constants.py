@@ -41,6 +41,10 @@ ZONE_NAMES = [
     ZONE_WATER,
 ]
 
+CENTRE = (ZONE_CENTRAL, ZONE_UNIVERSITY, ZONE_TRANSPORT_HUB)
+PLAN = {10: (CENTRE, (ZONE_RESIDENTIAL)),     # 07:10
+        580: ((ZONE_RESIDENTIAL), CENTRE)}    # 16:40
+
 # --- Agent Kinematics (cells per 1-minute tick) -------------------------------
 # 1 cell = 46.67 m; 1 block = 3 cells = 140 m
 #fazer distribuiçoes?
@@ -61,8 +65,10 @@ INITIAL_SOC_KAPPA = 10
 SHIFT_TICKS = 720       # 07:00 to 19:00 (1 tick = 1 min)
 NUM_VANS = 2
 VAN_CAPACITY = 18
-MAX_BUDGET_EUR = 180.0
 VAN_COST_PER_BLOCK = 0.15   # 0.15 EUR / 140 m block (0.05 EUR / cell)
 HANDLING_COST_EUR = 0.12
-INCENTIVE_REWARD_EUR = 0.25
 CHARGE_COST_PER_MIN_EUR = 0.006
+LOW_CAPACITY = 0.20
+HIGH_CAPACITY = 0.80
+TARGET_FILL = 0.5
+HANDLING_TICKS = 35 / 60
