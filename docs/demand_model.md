@@ -24,7 +24,7 @@ raw_sheet.csv ─ zone_arrivals ─► arrivals[h, zone] ─ build_matrix ─►
 | File | Content |
 |---|---|
 | `raw_sheet.csv` | the survey sheet, cleaned (`x` → 0, `§` markers removed), original headers kept |
-| `constants.py` | zone names (`ZONES`, `ACTIVITY_ZONE`), the mapping from sheet columns to zones (`SHEET_TO_ZONE`, `NO_ZONE`) and the hub percentages (`HUB_PERCENTAGE`) |
+| `constants.py` | zone names (`ZONES`, `ACTIVITY_ZONE`), the mapping from sheet columns to zones (`SHEET_TO_ZONE`, `WORK_ZONE_SHARES`, `NO_ZONE`) and the hub percentages (`HUB_PERCENTAGE`) |
 | `demand.py` | functions `zone_arrivals`, `presence_shares`, `build_matrix`, `demand_tables`, and class `Demand` |
 
 The sheet's column names appear only in `constants.py`; the functions and the class work with zones only. All modelling assumptions are therefore constants of that file, so a sensitivity study only needs to change one of them.
@@ -43,13 +43,13 @@ Each column is assigned to the zone where its trips **end**:
 
 | Sheet column | Destination zone |
 |---|---|
-| *Trabalho* | BUSINESS_OFFICE |
+| *Trabalho* | 70% BUSINESS_OFFICE + 30% CENTRAL |
 | *Estudo* | UNIVERSITY |
 | *Lazer* + *Compras* | CENTRAL |
 | *Regresso a casa* | RESIDENTIAL |
 | *Acompanhar familiares/amigos* + *Assuntos pessoais* + *Outra atividade* | no zone (see below) |
 
-This mapping is a modelling decision of the group (`SHEET_TO_ZONE` and `NO_ZONE`).
+This mapping is a modelling decision of the group (`SHEET_TO_ZONE`, `WORK_ZONE_SHARES` and `NO_ZONE`).
 
 **Arrivals without a zone.** The last three columns have no obvious destination zone, and assigning arbitrary percentages would add parameters with no support in the data. Instead, in each hour these arrivals are distributed **over the other columns** (BUSINESS_OFFICE, UNIVERSITY, CENTRAL and RESIDENTIAL) in proportion to the arrivals each one already has in that hour:
 

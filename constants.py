@@ -51,9 +51,16 @@ ZONES = [
 ]
 
 ACTIVITY_ZONE = [ZONE_CENTRAL, ZONE_UNIVERSITY, ZONE_BUSINESS_OFFICE]           
-SHEET_TO_ZONE = {"Trabalho": ZONE_BUSINESS_OFFICE, "Estudo": ZONE_UNIVERSITY, "Lazer": ZONE_CENTRAL, "Compras": ZONE_CENTRAL, "Regresso a casa": ZONE_RESIDENTIAL}
+SHEET_TO_ZONE = {"Estudo": ZONE_UNIVERSITY, "Lazer": ZONE_CENTRAL, "Compras": ZONE_CENTRAL, "Regresso a casa": ZONE_RESIDENTIAL}
+WORK_ZONE_SHARES = {ZONE_BUSINESS_OFFICE: 0.70, ZONE_CENTRAL: 0.30}
 NO_ZONE = ["Acompanhar familiares/amigos", "Assuntos pessoais", "Outra atividade"]
-HUB_PERCENTAGE =  {ZONE_CENTRAL: 0.05, ZONE_UNIVERSITY: 0.15, ZONE_BUSINESS_OFFICE: 0.15}
+HUB_USERS_PER_DAY = 0.24
+HUB_VALIDATION_PERIOD_SHARES = { # com base na utilizaçao do metro
+    "morning_peak": (7, 10, 0.222),
+    "midday": (10, 16, 0.332),
+    "afternoon_peak": (16, 19, 0.273),
+    "evening_tail": (19, 20, (1 - 0.222 - 0.332 - 0.273) / 12),
+}
 KAPPA = 100
 
 # --- Agent Kinematics (cells per 1-minute tick) -------------------------------
@@ -105,7 +112,7 @@ NET_FLOW = {
 W_EXPECTED = 0.7            # peso da zona/hora
 W_CURRENT = 0.3             # peso do estado atual (fill ratio)
 INCENTIVE_DEADZONE = 0.15   # |score| abaixo disto -> sem incentivo
-TOTAL_USERS_PER_DAY = 1367 #0.5% da populaçao do porto usa (273476)
+TOTAL_USERS_PER_DAY = 45120 #19% da populaçao do porto transporta-se a pé/bicileta/trotinetes (273476)
 
 # State 
 
