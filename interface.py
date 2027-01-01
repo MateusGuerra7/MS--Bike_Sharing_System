@@ -401,7 +401,7 @@ def SolaraViz(
                     on_click=do_step,
                     disabled=playing.value or not model_ref.value.running,
                 )
-            solara.SliderInt(label="Ticks por atualização", value=ticks_per_frame, min=1, max=30, step=1)
+            solara.SliderInt(label="Ticks per update", value=ticks_per_frame, min=1, max=30, step=1)
 
         with solara.Card("Model Parameters", margin=1):
             solara.SliderInt(
@@ -437,6 +437,7 @@ def SolaraViz(
             - Waiting time: {m.total_waiting_time} min
             - Excess access walk: {m.excess_walk / ROAD_INTERVAL:.1f} blocks
             - Involuntary detour cycling: {m.detour_cycling / ROAD_INTERVAL:.1f} blocks
+            - Budget spent: {m.budget:.2f} EUR
             """)
 
         with solara.Card("Map Display", margin=1):
