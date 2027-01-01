@@ -18,8 +18,13 @@ from constants import (
     WALK_SIGMA,
     WALKING_SPEED,
     BATTERY_RECHARGE_RATE,
+    CHARGE_COST_PER_MIN_EUR,
+    VAN_COST_PER_BLOCK,
+    HANDLING_TICKS,
+    HANDLING_COST_EUR,
     PersonState
 )
+from policies import target_bikes
 
 class BikeStation(mesa.Agent):
     def __init__(self, model, zone_type, capacity, bikes, station_id=None, name="", is_depot=False):
@@ -58,8 +63,9 @@ class BikeStation(mesa.Agent):
 
     def step(self):
         for bike in self.bikes:
-            bike.charge()
-
+            if bike.battery < 100.0:
+                self.model.budget += CHARGE_COST_PER_MIN_EUR
+                bike.charge()
 
 class Bike(mesa.Agent):
     def __init__(self, model, battery):
@@ -81,7 +87,12 @@ class RebalancingVans(mesa.Agent):
         super().__init__(model)
         self.max_capacity = max_capacity
         self.bikes = []
-        self.speed = VAN_SPEED  # cells per minute (12 cells/min = 4 blocks/min ~ 33.6 km/h)
+        self.speed = VAN_SPEED  
+        self.progress = 0
+        self.action = None
+        self.station = None
+        self.remaining = None
+        self.handling_time = 0
 
     @property
     def current_load(self):
@@ -91,11 +102,16 @@ class RebalancingVans(mesa.Agent):
     def free_space(self):
         return self.max_capacity - self.current_load
 
+    @property
+    def idle(self):
+        return self.action is None
+
     def pick_up(self, station, n):
         n = min(max(0, n), station.occupied_docks, self.free_space)
-        picked_bikes = station.bikes[:n]
-        del station.bikes[:n]
-        self.bikes.extend(picked_bikes)
+        picked = sorted(station.bikes, key=lambda b: b.battery, reverse=True)[:n]
+        for bike in picked:
+            station.bikes.remove(bike)
+        self.bikes.extend(picked)
         return n
 
     def drop_off(self, station, n):
@@ -105,8 +121,77 @@ class RebalancingVans(mesa.Agent):
         station.bikes.extend(dropped_bikes)
         return n
 
-    #policy rebalancing
-    #step
+    def go(self, station, action):
+        self.station = station
+        self.action = action
+
+    def go_depot(self):
+        self.go(None, "depot")
+
+    @property
+    def target(self):
+        if self.action == "depot":
+            return self.model.depot_pos
+        if self.station is not None:
+            return self.station.pos
+        return None
+
+    def amount(self):
+        diff = target_bikes(self.station) - self.station.occupied_docks
+        if diff > 0 and self.action != "load":
+            return min(diff, self.current_load)
+        if diff < 0 and self.action != "unload":
+            return max(diff, -self.free_space)
+        return 0
+    
+    def move(self):
+        if self.target is None:
+            return False
+        
+        self.progress += self.speed
+        while self.progress >= 1 and self.pos != self.target:
+            self.model.grid.move_agent(self, self.model.next_cell(self.pos, self.target))
+            self.progress -= 1  
+            self.model.budget += VAN_COST_PER_BLOCK / 3 
+        arrived = self.pos == self.target
+        if arrived:
+            self.progress = 0
+
+        return arrived
+
+    def step(self):
+        if self.action is None:
+            return
+        
+        #Não chegou
+        if not self.move():
+            return
+
+        # Chegou ao depósito
+        if self.action == "depot":
+            self.action = None
+            return
+
+        # Chegou à estação: determinar bicicletas a movimentar
+        if self.remaining is None:
+            self.remaining = self.amount()
+            self.handling_time = 0
+
+        self.handling_time += 1
+        while self.remaining != 0 and self.handling_time >= HANDLING_TICKS:
+            unload = self.remaining > 0
+            moved = self.drop_off(self.station, 1) if unload else self.pick_up(self.station, 1)
+            if not moved:         
+                self.remaining = 0
+                break
+            self.remaining -= 1 if unload else -1
+            self.handling_time -= HANDLING_TICKS
+            self.model.budget += HANDLING_COST_EUR
+
+        if self.remaining == 0:
+            self.station, self.action, self.remaining = None, None, None
+
+
 
 class Person(mesa.Agent):
     @staticmethod

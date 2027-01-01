@@ -164,10 +164,6 @@ class CityRoadGrid(MultiGrid):
         path.reverse()
         return path
 
-    def get_manhattan_distance(self, a: Tuple[int, int], b: Tuple[int, int]) -> int:
-        """Computes standard Manhattan distance (|x1 - x2| + |y1 - y2|)."""
-        return abs(a[0] - b[0]) + abs(a[1] - b[1])
-
     def get_zone_spawn_cell(self, zone_name: str, rng=None) -> Tuple[int, int]:
         """Samples a random cell within the requested urban zone."""
         cells = self.zone_cells.get(zone_name, [])

@@ -1,5 +1,6 @@
 from typing import Optional
 import mesa
+import policies
 from agents import Bike, BikeStation, Person, RebalancingVans
 from colors import RED
 from constants import (
@@ -23,11 +24,14 @@ from demand import Demand
 class BikeSharingModel(mesa.Model):
     """Central simulation coordinator"""
 
-    def __init__(self, seed: Optional[int] = 42):
+    def __init__(self, seed=42, policy=None, n_vans: Optional[int] = None):
         super().__init__(rng=seed)
         self.width = GRID_WIDTH
         self.height = GRID_HEIGHT
         self.running = True
+        self.budget = 0
+        self.policy = policies.POLICIES[policy]() if policy is not None else policies.NoRebalancing()
+        self.n_vans = n_vans if n_vans is not None else NUM_VANS
         self.demand = Demand(sheet_csv=DEMAND_CSV_PATH, rng=self.rng, users_per_day=TOTAL_USERS_PER_DAY, kappa= KAPPA) 
 
         # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
@@ -42,7 +46,7 @@ class BikeSharingModel(mesa.Model):
         self.station_agents = []
         
         for st in self.stations:
-            bikes = [Bike(model=self, battery=self.sample_initial_soc()) for _ in range(st["initial_bikes"])] # TODO: battery
+            bikes = [Bike(model=self, battery=self.sample_initial_soc()) for _ in range(st["initial_bikes"])]
             
             agent = BikeStation(
                 model=self,
@@ -56,7 +60,7 @@ class BikeSharingModel(mesa.Model):
             self.grid.place_agent(agent, (st["x"], st["y"]))
             self.station_agents.append(agent)
 
-        self.vans = self.create_vans(NUM_VANS, VAN_CAPACITY)
+        self.vans = self.create_vans(self.n_vans, VAN_CAPACITY)
 
         # evaluation metrics
         self.balked = 0
@@ -146,10 +150,11 @@ class BikeSharingModel(mesa.Model):
     def step(self):
         """1-minute simulation step"""
         if self.steps <= self.shift_ticks:
-            # self.spawn_users() 
-            self.agents.select(agent_type=Person).shuffle_do("step")
-            self.agents.select(agent_type=BikeStation).shuffle_do("step")
-            # self.agents.select(agent_type=RebalancingVans).shuffle_do("step")
+            self.spawn_users() 
+            self.agents_by_type[Person].shuffle_do("step")
+            self.agents_by_type[BikeStation].shuffle_do("step")
+            self.policy.assign(self)
+            self.agents_by_type[RebalancingVans].shuffle_do("step")
         if self.steps >= self.shift_ticks:
             self.running = False
     

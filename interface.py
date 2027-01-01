@@ -12,6 +12,7 @@ from PIL import Image
 import numpy as np
 import solara
 import mesa
+import policies
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch, Rectangle
 from matplotlib.lines import Line2D
@@ -25,6 +26,7 @@ from constants import (
     ZONE_TRANSPORT_HUB,
     ZONE_UNIVERSITY,
     ZONE_WATER,
+    NUM_VANS,
 )
 from colors import (
     COLOR_DEPOT,
@@ -41,6 +43,7 @@ from colors import (
     ZONE_COLORS,
 )
 from model import BikeSharingModel
+from policies import POLICIES
 
 # Load Real Cartographic Basemap (Porto) if present
 _BASEMAP_IMG = None
@@ -308,6 +311,8 @@ def SolaraViz(
     playing = solara.use_reactive(False)
     interval = solara.use_reactive(play_interval)
     seed_val = solara.use_reactive(42)
+    n_vans_val = solara.use_reactive(NUM_VANS)
+    policy_val = solara.use_reactive("NoRebalancing")
     show_basemap = solara.use_reactive(True)
     block_alpha = solara.use_reactive(0.40)
 
@@ -336,7 +341,17 @@ def SolaraViz(
 
     def do_reset():
         playing.value = False
-        new_model = model_ref.value.__class__(seed=seed_val.value)
+        policy_classes = {
+            "NoRebalancing": policies.NoRebalancing,
+            "StaticRoute": policies.StaticRoute,
+            "Reactive": policies.Reactive,
+            "Proactive": policies.Proactive,
+        }
+        new_model = model_ref.value.__class__(
+            seed=seed_val.value,
+            policy=policy_classes[policy_val.value](),
+            n_vans=n_vans_val.value,
+        )
         model_ref.set(new_model)
         step_tick.value = 0
 
@@ -374,6 +389,20 @@ def SolaraViz(
                 step=1,
                 on_value=lambda v: seed_val.set(v),
             )
+            solara.SliderInt(
+                label="Number of Vans",
+                value=n_vans_val,
+                min=0,
+                max=10,
+                step=1,
+                on_value=lambda v: n_vans_val.set(v),
+            )
+            solara.Select(
+                label="Van Policy",
+                value=policy_val,
+                values=["NoRebalancing", "StaticRoute", "Reactive", "Proactive"],
+                on_value=lambda v: policy_val.set(v),
+            )
 
         with solara.Card("Map Display", margin=1):
             solara.Checkbox(label="Real Porto Map (OpenStreetMap)", value=show_basemap)
@@ -404,10 +433,24 @@ model_params = {
         "min": 1,
         "max": 100,
         "step": 1,
-    }
+    },
+    "n_vans": {
+        "type": "SliderInt",
+        "value": NUM_VANS,
+        "label": "Number of Vans",
+        "min": 0,
+        "max": 10,
+        "step": 1,
+    },
+    "policy": {
+        "type": "Select",
+        "value": "NoRebalancing",
+        "label": "Van Policy",
+        "values": ["NoRebalancing", "StaticRoute", "Reactive", "Proactive"],
+    },
 }
 
-model = BikeSharingModel()
+model = BikeSharingModel(seed=42, policy="NoRebalancing", n_vans=NUM_VANS)
 
 page = SolaraViz(
     model=model,
