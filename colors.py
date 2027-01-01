@@ -9,8 +9,8 @@ from constants import (
     ZONE_TRANSPORT_HUB,
     ZONE_UNIVERSITY,
     ZONE_WATER,
+    PersonState
 )
-from state import PersonState
 
 # --- Urban Zone Colors --------------------------------------------------------
 ZONE_COLORS = {

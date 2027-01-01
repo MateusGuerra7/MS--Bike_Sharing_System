@@ -23,7 +23,7 @@ The simulation compares **operator-driven physical van rebalancing** against **c
 ---
 
 ### 1.2 Formal Optimization Problem
-The objective is to minimize total unmet commuter demand across a 12-hour shift (`T = 720 minutes`, 07:00–19:00), subject to vehicle capacities, dock limits, walking limits, and a strict budget ceiling.
+The objective is to minimize total unmet commuter demand across a 17-hour shift (`T = 1020 minutes`, 07:00–19:00), subject to vehicle capacities, dock limits, walking limits, and a strict budget ceiling.
 
 #### Objective Function:
 ```
@@ -301,7 +301,7 @@ When approaching destination `s_dest`:
 | **Total Bicycle Fleet** | `766` | Bikes | Initialized uniformly at `~40.2%` station capacity (GIRA 07:00 mean) |
 | **Rebalancing Vans** | `2` | Vehicles | Active service fleet (starts at Trindade depot `(105, 66)`) |
 | **Van Cargo Capacity** | `18` | Bikes | Maximum bicycles onboard a van |
-| **Shift Duration** | `12` (720) | Hours (Ticks)| 07:00 to 19:00 operational window (1 tick = 1 min) |
+| **Shift Duration** | `17` (1020) | Hours (Ticks)| 07:00 to 00:00 operational window (1 tick = 1 min) |
 | **Budget Limit (`B_max`)** | `180.00` | EUR | Operational shift spending ceiling |
 | **Van Driving Cost** | `0.15` | EUR / block | Fuel, driver wage, and maintenance per 140 m block (`0.05 EUR/cell`) |
 | **Handling Labor Cost** | `0.12` | EUR / bike | 35 seconds driver handling time to latch/unlatch |

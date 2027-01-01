@@ -1,5 +1,5 @@
 from pathlib import Path
-from state import PersonState
+from enum import Enum, auto
 
 # --- Repository Paths ---------------------------------------------------------
 ROOT_DIR = Path(__file__).resolve().parent
@@ -10,6 +10,7 @@ OSM_ZONES_CACHE_PATH = DATA_DIR / "porto_osm_geometries.json"
 GIS_CACHE_PATH = ROOT_DIR / "porto_gis_cache.json"
 BASEMAP_PATH = ROOT_DIR / "porto_basemap.png"
 GIRA_XLSX_PATH = ROOT_DIR / "estacoes-gira-1-trimestre-2023.xlsx"
+DEMAND_CSV_PATH = ROOT_DIR / "Deslocações dia realizadas por principal motivo e hora de chegada nos dias úteis-InstitutoNacionaldeEstatistica.csv"
 
 # --- Spatial Grid & Real-World Metric Scale (60x60 blocks, 140 m/block) -------
 GRID_WIDTH = 181
@@ -41,6 +42,33 @@ ZONE_NAMES = [
     ZONE_WATER,
 ]
 
+ZONES = [
+    ZONE_RESIDENTIAL,
+    ZONE_CENTRAL,
+    ZONE_UNIVERSITY,
+    ZONE_TRANSPORT_HUB,
+    ZONE_BUSINESS_OFFICE,
+]
+
+ACTIVITY_ZONE = [ZONE_CENTRAL, ZONE_UNIVERSITY, ZONE_BUSINESS_OFFICE]           
+SHEET_TO_ZONE = {"Estudo": ZONE_UNIVERSITY, "Lazer": ZONE_CENTRAL, "Compras": ZONE_CENTRAL, "Regresso a casa": ZONE_RESIDENTIAL}
+WORK_ZONE_SHARES = {ZONE_BUSINESS_OFFICE: 0.70, ZONE_CENTRAL: 0.30}
+NO_ZONE = ["Acompanhar familiares/amigos", "Assuntos pessoais", "Outra atividade"]
+HUB_USERS_PER_DAY = 0.24
+HUB_VALIDATION_PERIOD_SHARES = { # com base na utilizaçao do metro
+    "morning_peak": (7, 10, 0.222),
+    "midday": (10, 16, 0.332),
+    "afternoon_peak": (16, 19, 0.273),
+    "evening_tail": (19, 20, (1 - 0.222 - 0.332 - 0.273) / 12),
+}
+KAPPA = 100
+    # INTER_ACTIVITY_SHARE: fração das saídas de uma atividade que vão para outra.
+    # O PMUS do Porto (2024) dá 2,6 viagens/dia aos residentes. Com uma só saída
+    # de casa por dia seriam 1,6 atividades e uma fração de 0,6/1,6 = 0,37, que é
+    # aproximadamente o máximo. Como há quem vá a casa a meio do dia, usa-se 0,2.
+    # É uma suposição: testar a sensibilidade com 0,1 e 0,35.
+INTER_ACTIVITY_SHARE = 0.2   
+
 # --- Agent Kinematics (cells per 1-minute tick) -------------------------------
 # 1 cell = 46.67 m; 1 block = 3 cells = 140 m
 #fazer distribuiçoes?
@@ -67,7 +95,7 @@ PATIENCE_SIGMA = 0.6                       # dispersão em log-espaço
 PATIENCE_MIN_MIN = 1
 PATIENCE_MAX_MIN = 20
 
-SHIFT_TICKS = 720       # 07:00 to 19:00 (1 tick = 1 min)
+SHIFT_TICKS =  1020      # 07:00 to 00:00 (1 tick = 1 min)
 NUM_VANS = 2
 VAN_CAPACITY = 18
 MAX_BUDGET_EUR = 180.0
