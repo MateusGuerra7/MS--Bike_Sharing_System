@@ -9,7 +9,6 @@ from typing import Dict, List, Optional, Set, Tuple
 import numpy as np
 from mesa.space import MultiGrid
 from constants import (
-    BLOCK_SIZE,
     GIS_CACHE_PATH,
     GRID_HEIGHT,
     GRID_WIDTH,
@@ -163,6 +162,10 @@ class CityRoadGrid(MultiGrid):
             curr = came_from[curr]
         path.reverse()
         return path
+
+    def get_manhattan_distance(self, a: Tuple[int, int], b: Tuple[int, int]) -> int:
+        """Computes standard Manhattan distance (|x1 - x2| + |y1 - y2|)."""
+        return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
     def get_zone_spawn_cell(self, zone_name: str, rng=None) -> Tuple[int, int]:
         """Samples a random cell within the requested urban zone."""

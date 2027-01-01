@@ -12,10 +12,10 @@ from PIL import Image
 import numpy as np
 import solara
 import mesa
-import policies
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch, Rectangle
 from matplotlib.lines import Line2D
+from agents import Person
 from constants import (
     BASEMAP_PATH,
     BLOCK_SIZE,
@@ -168,6 +168,29 @@ def MapView(model, tick: int = 0, show_basemap: bool = True, block_opacity: floa
     )[0]
     d_line.set_gid("depot_station")
 
+    people = [p for p in model.agents_by_type.get(Person, []) if p.pos is not None]
+    if people:
+        ax.scatter(
+            [p.pos[0] for p in people],
+            [p.pos[1] for p in people],
+            c=[p.color for p in people],
+            s=16,
+            edgecolors="black",
+            linewidths=0.4,
+            zorder=6,
+        )
+
+    if model.vans:
+        ax.scatter(
+            [v.pos[0] for v in model.vans],
+            [v.pos[1] for v in model.vans],
+            marker="^",
+            s=55,
+            c="black",
+            edgecolors="white",
+            zorder=7,
+        )
+
     ax.set_xlim(-0.5, grid.width - 0.5)
     ax.set_ylim(-0.5, grid.height - 0.5)
     ax.set_aspect("equal")
@@ -315,22 +338,25 @@ def SolaraViz(
     policy_val = solara.use_reactive("NoRebalancing")
     show_basemap = solara.use_reactive(True)
     block_alpha = solara.use_reactive(0.40)
+    rendered = solara.use_ref(0)
+
+
+    def mark_rendered():
+        rendered.current = step_tick.value
+
+    solara.use_effect(mark_rendered)  
 
     def simulation_loop():
         while playing.value and model_ref.value.running:
-            iv = interval.value
-            if iv < 25:
-                n_steps = max(1, int(30 / max(1, iv)))
-                for _ in range(n_steps):
-                    if model_ref.value.running:
-                        model_ref.value.step()
-                time.sleep(0.025)
-            else:
-                time.sleep(iv / 1000.0)
+            for _ in range(5):  # 5 minutos simulados por imagem
                 if model_ref.value.running:
                     model_ref.value.step()
-
             step_tick.value = model_ref.value.current_tick
+
+            limit = time.time() + 5  # para não ficar preso
+            while rendered.current != step_tick.value and playing.value and time.time() < limit:
+                time.sleep(0.05)
+            time.sleep(max(interval.value, 100) / 1000)
 
     solara.lab.use_task(simulation_loop, dependencies=[playing.value])
 
@@ -341,15 +367,9 @@ def SolaraViz(
 
     def do_reset():
         playing.value = False
-        policy_classes = {
-            "NoRebalancing": policies.NoRebalancing,
-            "StaticRoute": policies.StaticRoute,
-            "Reactive": policies.Reactive,
-            "Proactive": policies.Proactive,
-        }
         new_model = model_ref.value.__class__(
             seed=seed_val.value,
-            policy=policy_classes[policy_val.value](),
+            policy=policy_val.value,
             n_vans=n_vans_val.value,
         )
         model_ref.set(new_model)

@@ -2,9 +2,23 @@ import numpy as np
 import pandas as pd
 from constants import (
     ZONES, ZONE_RESIDENTIAL, ZONE_TRANSPORT_HUB, SHEET_TO_ZONE, NO_ZONE,
-    ACTIVITY_ZONE, HUB_PERCENTAGE, HUB_PROFILE,
-    INTER_ACTIVITY_SHARE
+    ACTIVITY_ZONE, HUB_PERCENTAGE, HUB_VALIDATION_PERIOD_SHARES,
+    INTER_ACTIVITY_SHARE, WORK_ZONE_SHARES
 )
+
+def hub_profile(period_shares):
+    profile = [0.0] * 24
+    covered = set()
+    for start, end, share in period_shares.values():
+        for h in range(start, end):
+            profile[h] = share / (end - start)
+            covered.add(h)
+
+    rest = [h for h in range(24) if h not in covered]
+    left = max(1 - sum(s for _, _, s in period_shares.values()), 0)
+    for h in rest:
+        profile[h] = left / len(rest)
+    return profile
 
 
 def zone_arrivals(sheet_csv):
@@ -18,6 +32,9 @@ def zone_arrivals(sheet_csv):
         if col in df.columns and zone in arr.columns:
             arr[zone] += df[col]
 
+    for zone, share in WORK_ZONE_SHARES.items():
+        arr[zone] += df["Trabalho"] * share
+
     # redistribui as chegadas sem zona
     no_zone = [NO_ZONE] if isinstance(NO_ZONE, str) else NO_ZONE
     extra = df[[c for c in no_zone if c in df.columns]].sum(axis=1)
@@ -27,13 +44,13 @@ def zone_arrivals(sheet_csv):
     return arr + share.mul(extra, axis=0)
 
 
-def hub_percentage_by_hour(arrivals, returns, hub_profile=None, daily_mean=None):
-    hub_profile = np.asarray(HUB_PROFILE if hub_profile is None else hub_profile, float)
-    daily_mean = HUB_PERCENTAGE if daily_mean is None else daily_mean
+def hub_percentage_by_hour(arrivals, returns):
+    profile = np.array(hub_profile(HUB_VALIDATION_PERIOD_SHARES))
+    daily_mean = {z: HUB_PERCENTAGE for z in ACTIVITY_ZONE}
 
     total_flow = arrivals.sum(axis=1) + returns
     total_flow_safe = np.where(total_flow == 0, 1e-9, total_flow)
-    modulation = (hub_profile / hub_profile.sum()) / (total_flow_safe / total_flow_safe.sum())
+    modulation = (profile / profile.sum()) / (total_flow_safe / total_flow_safe.sum())
 
     phi = np.zeros_like(arrivals)
     for k, z in enumerate(ACTIVITY_ZONE):
@@ -80,13 +97,13 @@ def presence_shares(arrivals, returns, phi, W):
     return leaving, hub_fraction
 
 
-def build_matrix(arr, hub_profile=None):
+def build_matrix(arr):
     index = {z: i for i, z in enumerate(ZONES)}
     home, hub = index[ZONE_RESIDENTIAL], index[ZONE_TRANSPORT_HUB]
     arrivals = arr[ACTIVITY_ZONE].to_numpy(float)
     returns = arr[ZONE_RESIDENTIAL].to_numpy(float)
 
-    phi = hub_percentage_by_hour(arrivals, returns, hub_profile)
+    phi = hub_percentage_by_hour(arrivals, returns)
     W = inter_weights()
     leaving, hub_fraction = presence_shares(arrivals, returns, phi, W)
     s = INTER_ACTIVITY_SHARE

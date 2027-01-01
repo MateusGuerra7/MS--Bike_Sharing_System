@@ -9,7 +9,6 @@ from constants import (
     PATIENCE_MEDIAN_MIN,
     PATIENCE_MIN_MIN,
     PATIENCE_SIGMA,
-    RIDING_STATES,
     VAN_CAPACITY,
     VAN_SPEED,
     WALK_MAX_CELLS,
@@ -283,8 +282,7 @@ class Person(mesa.Agent):
         
     def step(self):
         match self.state:
-            case PersonState.IDLE_UNSPAWNED:
-                #ver se origem e destination estao livres?
+            case PersonState.IDLE_UNSPAWNED:         
                 self.state = PersonState.WALKING_TO_ORIGIN 
             case PersonState.WALKING_TO_ORIGIN:
                 arrived, _ = self.move()
@@ -304,7 +302,7 @@ class Person(mesa.Agent):
                     self.waiting_time += 1
                     if self.waiting_time >= self.max_waiting_time:
                         self.state = PersonState.BALKED
-            case PersonState.RIDING: #falta func recompensa
+            case PersonState.RIDING: 
                 arrived, distance_cells = self.move()
                 self.bike.use(distance_cells)
                 if arrived:
@@ -332,7 +330,7 @@ class Person(mesa.Agent):
             case PersonState.WAITING_DOCK:
                 self.waiting_time += 1
                 if self.d_station.return_bike(self.bike):
-                    if self.waiting_time >= self.max_waiting_time: #confirmar se fazemos assim ou duas thresholds
+                    if self.waiting_time >= self.max_waiting_time: 
                         self.bike = None
                         self.state = PersonState.BALKED
                     else:

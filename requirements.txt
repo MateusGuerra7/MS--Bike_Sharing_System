@@ -4,3 +4,5 @@ mesa
 solara
 altair
 networkx
+pandas
+Pillow

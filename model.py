@@ -98,18 +98,13 @@ class BikeSharingModel(mesa.Model):
             origin = self.grid.get_zone_spawn_cell(o_zone, self.rng)
             dest   = self.grid.get_zone_spawn_cell(d_zone, self.rng)
 
-            self.requests[o_zone] += 1
-
             person = Person(self, origin, dest)
 
             if not person.is_viable:
+                self.balked += 1
                 person.remove()
-                if not person.has_stations:   # longe de estações ou sem bicicletas
-                    self.unmet += 1
-                    self.unmet_by_zone[o_zone] += 1
-                    self.add_flash(origin, RED)
-                continue                      # (ou origem e destino na mesma estação)
-            self.walk_minutes += self.walk_time(origin, person.o_station.pos)
+                continue
+
             self.grid.place_agent(person, person.origin)      
 
     def pick_station(self, pos, max_walk, ok=lambda s: True):
@@ -151,8 +146,9 @@ class BikeSharingModel(mesa.Model):
         """1-minute simulation step"""
         if self.steps <= self.shift_ticks:
             self.spawn_users() 
-            self.agents_by_type[Person].shuffle_do("step")
-            self.agents_by_type[BikeStation].shuffle_do("step")
+            for tipo in (Person, BikeStation):
+                if tipo in self.agents_by_type:
+                    self.agents_by_type[tipo].shuffle_do("step")
             self.policy.assign(self)
             self.agents_by_type[RebalancingVans].shuffle_do("step")
         if self.steps >= self.shift_ticks:
