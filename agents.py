@@ -1,16 +1,25 @@
 import mesa  # Mesa 3.x
+import numpy as np
 from dataclasses import dataclass
 from colors import STATE_COLORS
 from constants import (
     BATTERY_CONSUMPTION_RATE,
     CYCLING_SPEED,
+    PATIENCE_MAX_MIN,
+    PATIENCE_MEDIAN_MIN,
+    PATIENCE_MIN_MIN,
+    PATIENCE_SIGMA,
     RIDING_STATES,
     VAN_CAPACITY,
     VAN_SPEED,
+    WALK_MAX_CELLS,
+    WALK_MEDIAN_CELLS,
+    WALK_MIN_CELLS,
+    WALK_SIGMA,
     WALKING_SPEED,
-    BATTERY_RECHARGE_RATE
+    BATTERY_RECHARGE_RATE,
+    PersonState
 )
-from state import PersonState
 
 class BikeStation(mesa.Agent):
     def __init__(self, model, zone_type, capacity, bikes, station_id=None, name="", is_depot=False):
@@ -100,18 +109,54 @@ class RebalancingVans(mesa.Agent):
     #step
 
 class Person(mesa.Agent):
-    def __init__(self, model, dest, o_station, d_station, max_waiting_time, max_walking_distance):
+    @staticmethod
+    def sample_max_walk(rng):
+        """Distância máxima (células, por lado) que uma pessoa aceita andar: lognormal truncada."""
+        d = rng.lognormal(mean=np.log(WALK_MEDIAN_CELLS), sigma=WALK_SIGMA)
+        return int(np.clip(round(d), WALK_MIN_CELLS, WALK_MAX_CELLS))
+
+    @staticmethod
+    def sample_patience(rng):
+        """Minutos que uma pessoa aceita esperar (bicicleta ou doca): lognormal truncada."""
+        t = rng.lognormal(mean=np.log(PATIENCE_MEDIAN_MIN), sigma=PATIENCE_SIGMA)
+        return int(np.clip(round(t), PATIENCE_MIN_MIN, PATIENCE_MAX_MIN))
+
+    def __init__(self, model, origin, dest, max_walking_distance=None, max_waiting_time=None):
         super().__init__(model)
+        self.origin = model.grid.snap_to_road(origin)
         self.dest = model.grid.snap_to_road(dest)
-        self.o_station = o_station
-        self.d_station = d_station
-        self.walking_distance = 0
+
+        # tolerâncias individuais (sorteadas se não forem dadas)
+        if max_walking_distance is None:
+            max_walking_distance = self.sample_max_walk(model.rng)
         self.max_walking_distance = max_walking_distance #para cada lado, mas devia ser total
-        self.waiting_time = 0
+        if max_waiting_time is None:
+            max_waiting_time = self.sample_patience(model.rng)
         self.max_waiting_time = max_waiting_time
-        self.state = PersonState.IDLE_UNSPAWNED 
+
+        # origem: mais próxima com bicicletas; se a mais próxima está vazia, passa à seguinte
+        # excess_walk: células a mais que esta pessoa anda (origem vazia + reroute no destino);
+        # só é somado às métricas do modelo no fim da viagem
+        self.o_station, self.excess_walk = model.pick_station(
+            self.origin, self.max_walking_distance, ok=lambda s: s.occupied_docks > 0)
+        # destino: mais próxima (se estiver cheia à chegada, o reroute trata disso no step)
+        self.d_station, _ = model.pick_station(self.dest, self.max_walking_distance)
+
+        self.walking_distance = 0
+        self.waiting_time = 0
+        self.state = PersonState.IDLE_UNSPAWNED
         self.progress = 0
         self.bike = None
+
+    @property
+    def has_stations(self):
+        """False se não há estação com bicicletas perto da origem, ou nenhuma perto do destino."""
+        return self.o_station is not None and self.d_station is not None
+
+    @property
+    def is_viable(self):
+        """A viagem faz sentido: há estações e origem/destino não são a mesma estação."""
+        return self.has_stations and self.o_station is not self.d_station
 
     @property
     def color(self): 
@@ -182,8 +227,10 @@ class Person(mesa.Agent):
                         self.bike = None
                         self.state = PersonState.SATISFIED
                     else:
-                        alt_dock = self.model.nearest_station(self.dest, lambda s: s.free_docks > 0 and self.model.path_distance(s.pos, self.dest) <= self.max_walking_distance) #imporvisado por agr
+                        alt_dock, excess = self.model.pick_station(
+                            self.dest, self.max_walking_distance, ok=lambda s: s.free_docks > 0)
                         if alt_dock is not None and self.bike.can_reach(self.distance_to(alt_dock)):
+                            self.excess_walk += excess
                             self.d_station = alt_dock
                             self.state = PersonState.REROUTING_RIDING
                         else:
@@ -210,6 +257,7 @@ class Person(mesa.Agent):
                 arrived, _ = self.move()   
                 if arrived:
                     self.model.total_waiting_time += self.waiting_time
+                    self.model.excess_walk += self.excess_walk
                     if self.state == PersonState.BALKED:
                         self.model.balked += 1
                     self.remove()      
