@@ -12,6 +12,7 @@ from constants import (
     CHARGE_COST_PER_MIN_EUR,
     VAN_COST_PER_BLOCK,
     HANDLING_TICKS,
+    HANDLING_COST_EUR,
 )
 from state import PersonState
 from policies import target_bikes
@@ -53,8 +54,9 @@ class BikeStation(mesa.Agent):
 
     def step(self):
         for bike in self.bikes:
-            self.model.buget += CHARGE_COST_PER_MIN_EUR
-            bike.charge()
+            if bike.battery < 100.0:
+                self.model.budget += CHARGE_COST_PER_MIN_EUR
+                bike.charge()
 
 class Bike(mesa.Agent):
     def __init__(self, model, battery):
@@ -76,11 +78,11 @@ class RebalancingVans(mesa.Agent):
         super().__init__(model)
         self.max_capacity = max_capacity
         self.bikes = []
-        self.speed = VAN_SPEED  # cells per minute (12 cells/min = 4 blocks/min ~ 33.6 km/h)
+        self.speed = VAN_SPEED  
         self.progress = 0
         self.action = None
         self.station = None
-        self.remaining = 0
+        self.remaining = None
         self.handling_time = 0
 
     @property
@@ -140,7 +142,7 @@ class RebalancingVans(mesa.Agent):
         while self.progress >= 1 and self.pos != self.target:
             self.model.grid.move_agent(self, self.model.next_cell(self.pos, self.target))
             self.progress -= 1  
-            self.model.budget += VAN_COST_PER_BLOCK
+            self.model.budget += VAN_COST_PER_BLOCK / 3 
         arrived = self.pos == self.target
         if arrived:
             self.progress = 0
@@ -148,7 +150,7 @@ class RebalancingVans(mesa.Agent):
         return arrived
 
     def step(self):
-        if self.action is not None:
+        if self.action is None:
             return
         
         #Não chegou
@@ -163,6 +165,7 @@ class RebalancingVans(mesa.Agent):
         # Chegou à estação: determinar bicicletas a movimentar
         if self.remaining is None:
             self.remaining = self.amount()
+            self.handling_time = 0
 
         self.handling_time += 1
         while self.remaining != 0 and self.handling_time >= HANDLING_TICKS:
@@ -173,7 +176,7 @@ class RebalancingVans(mesa.Agent):
                 break
             self.remaining -= 1 if unload else -1
             self.handling_time -= HANDLING_TICKS
-            self.handled += 1
+            self.model.budget += HANDLING_COST_EUR
 
         if self.remaining == 0:
             self.station, self.action, self.remaining = None, None, None

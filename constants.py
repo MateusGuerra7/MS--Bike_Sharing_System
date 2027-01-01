@@ -42,8 +42,8 @@ ZONE_NAMES = [
 ]
 
 CENTRE = (ZONE_CENTRAL, ZONE_UNIVERSITY, ZONE_TRANSPORT_HUB)
-PLAN = {10: (CENTRE, (ZONE_RESIDENTIAL)),     # 07:10
-        580: ((ZONE_RESIDENTIAL), CENTRE)}    # 16:40
+PLAN = {11: (CENTRE, (ZONE_RESIDENTIAL)),     # 07:10
+        581: ((ZONE_RESIDENTIAL), CENTRE)}    # 16:40
 
 # --- Agent Kinematics (cells per 1-minute tick) -------------------------------
 # 1 cell = 46.67 m; 1 block = 3 cells = 140 m
@@ -57,7 +57,7 @@ MAX_WALK_BLOCKS = 4     # 4 blocks = 12 cells = 560 m (~6 min max access walk)
 MAX_DETOUR_BLOCKS = 4   # 4 blocks = 12 cells = 560 m (~2 min max detour ride)
 BATTERY_CONSUMPTION_RATE = 1.0 / ROAD_INTERVAL   # 1.0% SoC per 140 m block (~0.333%/cell)
 BATTERY_RECHARGE_RATE = 0.5                      # +0.5% SoC per minute docked
-MIN_OPERATIONAL_SOC = 20.0
+
 PATIENCE_THRESHOLD = 5
 INITIAL_SOC_MEAN = 0.95      
 INITIAL_SOC_KAPPA = 10       

@@ -43,6 +43,7 @@ from colors import (
     ZONE_COLORS,
 )
 from model import BikeSharingModel
+from policies import POLICIES
 
 # Load Real Cartographic Basemap (Porto) if present
 _BASEMAP_IMG = None
@@ -449,7 +450,7 @@ model_params = {
     },
 }
 
-model = BikeSharingModel(seed=42, policy=policies.NoRebalancing(), n_vans=NUM_VANS)
+model = BikeSharingModel(seed=42, policy="NoRebalancing", n_vans=NUM_VANS)
 
 page = SolaraViz(
     model=model,

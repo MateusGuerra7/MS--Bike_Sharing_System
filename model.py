@@ -17,7 +17,7 @@ class BikeSharingModel(mesa.Model):
         self.height = GRID_HEIGHT
         self.running = True
         self.budget = 0
-        self.policy = policy if policy is not None else policies.NoRebalancing()
+        self.policy = policies.POLICIES[policy]() if policy is not None else policies.NoRebalancing()
         self.n_vans = n_vans if n_vans is not None else NUM_VANS
 
         # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
