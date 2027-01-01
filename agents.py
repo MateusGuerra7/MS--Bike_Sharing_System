@@ -108,9 +108,10 @@ class RebalancingVans(mesa.Agent):
 
     def pick_up(self, station, n):
         n = min(max(0, n), station.occupied_docks, self.free_space)
-        picked_bikes = station.bikes[:n]
-        del station.bikes[:n]
-        self.bikes.extend(picked_bikes)
+        picked = sorted(station.bikes, key=lambda b: b.battery, reverse=True)[:n]
+        for bike in picked:
+            station.bikes.remove(bike)
+        self.bikes.extend(picked)
         return n
 
     def drop_off(self, station, n):
