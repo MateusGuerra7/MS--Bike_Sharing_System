@@ -7,8 +7,7 @@ def claimed(model):
     return {v.station for v in model.vans if v.station is not None}
 
 def nearest(model, pos, stations):
-    return min(stations, key=lambda s: model.path_distance(pos, s.pos), default=None)
-
+    return min(stations, key=lambda s: model.grid.get_manhattan_distance(pos, s.pos), default=None)
 class NoRebalancing:                      # Politica 0
     def assign(self, model):
         pass

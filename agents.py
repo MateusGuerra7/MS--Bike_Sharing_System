@@ -301,6 +301,7 @@ class Person(mesa.Agent):
                 else:
                     self.waiting_time += 1
                     if self.waiting_time >= self.max_waiting_time:
+                        self.model.origin_balks += 1
                         self.state = PersonState.BALKED
             case PersonState.RIDING: 
                 arrived, distance_cells = self.move()
@@ -327,6 +328,7 @@ class Person(mesa.Agent):
                         self.state = PersonState.SATISFIED
                     else:
                         self.state = PersonState.WAITING_DOCK
+                    self.model.detour_cycling += distance_cells
             case PersonState.WAITING_DOCK:
                 self.waiting_time += 1
                 if self.d_station.return_bike(self.bike):
@@ -343,4 +345,7 @@ class Person(mesa.Agent):
                     self.model.excess_walk += self.excess_walk
                     if self.state == PersonState.BALKED:
                         self.model.balked += 1
+                    else:
+                        self.model.satisfied += 1
+                    self.model.grid.remove_agent(self)
                     self.remove()      

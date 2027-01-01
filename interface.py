@@ -339,6 +339,7 @@ def SolaraViz(
     show_basemap = solara.use_reactive(True)
     block_alpha = solara.use_reactive(0.40)
     rendered = solara.use_ref(0)
+    ticks_per_frame = solara.use_reactive(1)
 
 
     def mark_rendered():
@@ -348,22 +349,23 @@ def SolaraViz(
 
     def simulation_loop():
         while playing.value and model_ref.value.running:
-            for _ in range(5):  # 5 minutos simulados por imagem
+            for _ in range(ticks_per_frame.value):
                 if model_ref.value.running:
                     model_ref.value.step()
             step_tick.value = model_ref.value.current_tick
 
-            limit = time.time() + 5  # para não ficar preso
+            limit = time.time() + 5 
             while rendered.current != step_tick.value and playing.value and time.time() < limit:
-                time.sleep(0.05)
-            time.sleep(max(interval.value, 100) / 1000)
+                time.sleep(0.02)
+            time.sleep(interval.value / 1000)
 
     solara.lab.use_task(simulation_loop, dependencies=[playing.value])
 
     def do_step():
-        if model_ref.value.running:
-            model_ref.value.step()
-            step_tick.value = model_ref.value.current_tick
+        for _ in range(ticks_per_frame.value):
+            if model_ref.value.running:
+                model_ref.value.step()
+        step_tick.value = model_ref.value.current_tick
 
     def do_reset():
         playing.value = False
@@ -399,6 +401,7 @@ def SolaraViz(
                     on_click=do_step,
                     disabled=playing.value or not model_ref.value.running,
                 )
+            solara.SliderInt(label="Ticks por atualização", value=ticks_per_frame, min=1, max=30, step=1)
 
         with solara.Card("Model Parameters", margin=1):
             solara.SliderInt(
@@ -409,6 +412,12 @@ def SolaraViz(
                 step=1,
                 on_value=lambda v: seed_val.set(v),
             )
+            solara.Select(
+                            label="Van Policy",
+                            value=policy_val,
+                            values=["NoRebalancing", "StaticRoute", "Reactive", "Proactive"],
+                            on_value=lambda v: policy_val.set(v),
+                        )
             solara.SliderInt(
                 label="Number of Vans",
                 value=n_vans_val,
@@ -417,12 +426,18 @@ def SolaraViz(
                 step=1,
                 on_value=lambda v: n_vans_val.set(v),
             )
-            solara.Select(
-                label="Van Policy",
-                value=policy_val,
-                values=["NoRebalancing", "StaticRoute", "Reactive", "Proactive"],
-                on_value=lambda v: policy_val.set(v),
-            )
+            with solara.Card("Metrics", margin=1):
+                m = model_ref.value
+                solara.Markdown(f"""
+            **Z (dissatisfaction):** {m.z:.1f}
+
+            - Origin balks: {m.origin_balks}
+            - Total balks: {m.balked}
+            - Satisfied users: {m.satisfied}
+            - Waiting time: {m.total_waiting_time} min
+            - Excess access walk: {m.excess_walk / ROAD_INTERVAL:.1f} blocks
+            - Involuntary detour cycling: {m.detour_cycling / ROAD_INTERVAL:.1f} blocks
+            """)
 
         with solara.Card("Map Display", margin=1):
             solara.Checkbox(label="Real Porto Map (OpenStreetMap)", value=show_basemap)
