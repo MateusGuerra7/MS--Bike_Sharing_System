@@ -1,5 +1,6 @@
 from typing import Optional
 import mesa
+import policies
 from agents import Bike, BikeStation, Person, RebalancingVans
 from colors import RED
 from constants import (
@@ -8,21 +9,29 @@ from constants import (
     SHIFT_TICKS,
     DEMAND_CSV_PATH,
     TOTAL_USERS_PER_DAY,
-    KAPPA
+    KAPPA,
+    INITIAL_SOC_KAPPA, 
+    INITIAL_SOC_MEAN,
+    VAN_CAPACITY, 
+    NUM_VANS
 )
 from space import CityRoadGrid
 import numpy as np
 from demand import Demand
 
 
+
 class BikeSharingModel(mesa.Model):
     """Central simulation coordinator"""
 
-    def __init__(self, seed: Optional[int] = 42):
+    def __init__(self, seed=42, policy=None, n_vans: Optional[int] = None):
         super().__init__(rng=seed)
         self.width = GRID_WIDTH
         self.height = GRID_HEIGHT
         self.running = True
+        self.budget = 0
+        self.policy = policies.POLICIES[policy]() if policy is not None else policies.NoRebalancing()
+        self.n_vans = n_vans if n_vans is not None else NUM_VANS
         self.demand = Demand(sheet_csv=DEMAND_CSV_PATH, rng=self.rng, users_per_day=TOTAL_USERS_PER_DAY, kappa= KAPPA) 
 
         # Initializing 181x181 Grid (60x60 blocks) and spatial anchors
@@ -33,14 +42,17 @@ class BikeSharingModel(mesa.Model):
         self.shift_ticks = SHIFT_TICKS  
 
         # Load data-driven stations (N, locations, dock capacities, initial bikes)
-        self.stations = self.grid.stations_metadata
+        self.stations = self.grid.stations_metadata #por numa funçao
         self.station_agents = []
+        
         for st in self.stations:
+            bikes = [Bike(model=self, battery=self.sample_initial_soc()) for _ in range(st["initial_bikes"])]
+            
             agent = BikeStation(
                 model=self,
                 zone_type=st["zone"],
                 capacity=st["capacity"],
-                occupied_docks=st["initial_bikes"],
+                bikes= bikes,
                 station_id=st["id"],
                 name=st["name"],
                 is_depot=st.get("is_depot", False),
@@ -48,8 +60,7 @@ class BikeSharingModel(mesa.Model):
             self.grid.place_agent(agent, (st["x"], st["y"]))
             self.station_agents.append(agent)
 
-        self.bikes = []
-        self.vans = []
+        self.vans = self.create_vans(self.n_vans, VAN_CAPACITY)
 
         # evaluation metrics
         self.balked = 0
@@ -75,6 +86,11 @@ class BikeSharingModel(mesa.Model):
         path = self.grid.get_shortest_road_path(pos, target)
         return path[1] if len(path) > 1 else path[0]
 
+    def sample_initial_soc(self):
+        a = INITIAL_SOC_MEAN * INITIAL_SOC_KAPPA
+        b = (1 - INITIAL_SOC_MEAN) * INITIAL_SOC_KAPPA
+        return 100.0 * self.rng.beta(a, b)
+
     def spawn_users(self): 
         hour = self.hour
 
@@ -93,7 +109,6 @@ class BikeSharingModel(mesa.Model):
                     self.unmet_by_zone[o_zone] += 1
                     self.add_flash(origin, RED)
                 continue                      # (ou origem e destino na mesma estação)
-
             self.walk_minutes += self.walk_time(origin, person.o_station.pos)
             self.grid.place_agent(person, person.origin)      
 
@@ -123,13 +138,23 @@ class BikeSharingModel(mesa.Model):
         for _ in range(N_VANS):
             van = RebalancingVans(self, VAN_CAPACITY, 0) 
             self.grid.place_agent(van, DEPOT_POS) """
+
+    def create_vans(self, n_vans, capacity):
+            vans = []
+            for _ in range(n_vans):
+                van = RebalancingVans(self, capacity) 
+                self.grid.place_agent(van, self.depot_pos)
+                vans.append(van)
+            return vans
     
     def step(self):
         """1-minute simulation step"""
         if self.steps <= self.shift_ticks:
-            # self.spawn_users()  # Refactoring
-            self.agents.select(agent_type=Person).shuffle_do("step")
-            # self.agents.select(agent_type=RebalancingVans).shuffle_do("step")
+            self.spawn_users() 
+            self.agents_by_type[Person].shuffle_do("step")
+            self.agents_by_type[BikeStation].shuffle_do("step")
+            self.policy.assign(self)
+            self.agents_by_type[RebalancingVans].shuffle_do("step")
         if self.steps >= self.shift_ticks:
             self.running = False
     

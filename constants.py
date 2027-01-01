@@ -42,6 +42,9 @@ ZONE_NAMES = [
     ZONE_WATER,
 ]
 
+CENTRE = (ZONE_CENTRAL, ZONE_UNIVERSITY, ZONE_TRANSPORT_HUB)
+PLAN = {11: (CENTRE, (ZONE_RESIDENTIAL)),     # 07:10
+        581: ((ZONE_RESIDENTIAL), CENTRE)}    # 16:40
 ZONES = [
     ZONE_RESIDENTIAL,
     ZONE_CENTRAL,
@@ -75,7 +78,6 @@ INTER_ACTIVITY_SHARE = 0.2
 WALKING_SPEED = 2       # 2 cells/min  (2/3 block/min = 93.3 m/min ~ 5.6 km/h)
 CYCLING_SPEED = 6       # 6 cells/min  (2 blocks/min   = 280.0 m/min ~ 16.8 km/h)
 VAN_SPEED = 12          # 12 cells/min (4 blocks/min   = 560.0 m/min ~ 33.6 km/h)
-RIDING_STATES = (PersonState.RIDING, PersonState.REROUTING_RIDING)
 
 # --- Mobility, Battery & Operational Parameters -------------------------------
 MAX_WALK_BLOCKS = 4     # 4 blocks = 12 cells = 560 m (~6 min max access walk)
@@ -87,8 +89,10 @@ WALK_MAX_CELLS = 20     # ~930 m, corta a cauda
 MAX_DETOUR_BLOCKS = 4   # 4 blocks = 12 cells = 560 m (~2 min max detour ride)
 BATTERY_CONSUMPTION_RATE = 1.0 / ROAD_INTERVAL   # 1.0% SoC per 140 m block (~0.333%/cell)
 BATTERY_RECHARGE_RATE = 0.5                      # +0.5% SoC per minute docked
-MIN_OPERATIONAL_SOC = 20.0
+
 PATIENCE_THRESHOLD = 5
+INITIAL_SOC_MEAN = 0.95      
+INITIAL_SOC_KAPPA = 10       
 # Paciência (minutos de espera tolerados) de cada pessoa, sorteada de uma lognormal
 PATIENCE_MEDIAN_MIN = PATIENCE_THRESHOLD   # metade das pessoas espera até 5 min (p10 ~2, p90 ~11)
 PATIENCE_SIGMA = 0.6                       # dispersão em log-espaço
@@ -98,11 +102,13 @@ PATIENCE_MAX_MIN = 20
 SHIFT_TICKS =  1020      # 07:00 to 00:00 (1 tick = 1 min)
 NUM_VANS = 2
 VAN_CAPACITY = 18
-MAX_BUDGET_EUR = 180.0
 VAN_COST_PER_BLOCK = 0.15   # 0.15 EUR / 140 m block (0.05 EUR / cell)
 HANDLING_COST_EUR = 0.12
-INCENTIVE_REWARD_EUR = 0.25
 CHARGE_COST_PER_MIN_EUR = 0.006
+LOW_CAPACITY = 0.20
+HIGH_CAPACITY = 0.80
+TARGET_FILL = 0.5
+HANDLING_TICKS = 35 / 60
 
 # State 
 class PersonState(Enum):
