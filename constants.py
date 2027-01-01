@@ -104,3 +104,13 @@ HANDLING_COST_EUR = 0.12
 INCENTIVE_REWARD_EUR = 0.25
 CHARGE_COST_PER_MIN_EUR = 0.006
 
+# State 
+class PersonState(Enum):
+    IDLE_UNSPAWNED = auto()
+    WALKING_TO_ORIGIN = auto()   
+    WAITING_AT_STATION = auto()             
+    RIDING = auto()        
+    REROUTING_RIDING = auto()
+    SATISFIED = auto()      
+    BALKED = auto()   
+    WAITING_DOCK = auto()  
